@@ -1,41 +1,14 @@
 import type React from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  useColorScheme,
-  View,
-} from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Text, TextInput, useColorScheme, View } from 'react-native';
 import { useInsets } from './src/insets';
 import { lastSchool, login, logout, normalizeSchool, restoreSession, schoolExists, Session } from './src/auth';
-import { Cijfer, cijferGetal, INFO_LABEL, Les, MagisterClient, SessionExpired } from './src/api';
-
-// ---------- thema ----------
-const light = {
-  bg: '#F4F5F7', card: '#FFFFFF', text: '#14161A', sub: '#5B6270', line: '#E3E6EB',
-  accent: '#2F6BFF', accentText: '#FFFFFF', bad: '#D93636', badBg: '#FDECEC', warn: '#B26A00', warnBg: '#FFF4E0',
-};
-const dark: typeof light = {
-  bg: '#0F1115', card: '#1A1D23', text: '#ECEEF2', sub: '#9AA1AD', line: '#2A2E36',
-  accent: '#6E98FF', accentText: '#0F1115', bad: '#FF6B6B', badBg: '#3A1E1E', warn: '#FFB547', warnBg: '#3A2E17',
-};
-type Theme = typeof light;
-
-const DAGEN = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
-const tijd = (d: Date) => d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
-const datumLang = (d: Date) => {
-  const s = d.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
-  return s.charAt(0).toUpperCase() + s.slice(1);
-};
-const startVanDag = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-const plusDagen = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+import { INFO_LABEL, Les, MagisterClient, SessionExpired } from './src/api';
+import { CijfersTab } from './src/cijfers';
+import { AfwezigheidTab } from './src/afwezigheid';
+import { Instellingen } from './src/instellingen';
+import { DAGEN, dark, datumLang, Inklapbaar, Leeg, light, plusDagen, startVanDag, styles, TabProps, Theme, tijd, useLoad } from './src/ui';
 
 export default function App() {
   const t = useColorScheme() === 'dark' ? dark : light;
@@ -154,16 +127,18 @@ function LoginScreen({ t, onLogin }: { t: Theme; onLogin: (s: Session) => void }
 }
 
 // ---------- hoofdscherm met tabs ----------
-type Tab = 'rooster' | 'huiswerk' | 'cijfers';
+type Tab = 'rooster' | 'huiswerk' | 'cijfers' | 'afwezig';
 const TABS = [
   ['rooster', '📅', 'Rooster'],
   ['huiswerk', '📚', 'Huiswerk'],
   ['cijfers', '📈', 'Cijfers'],
+  ['afwezig', '🕒', 'Afwezig'],
 ] as const;
 
 function Main({ t, session, onLogout }: { t: Theme; session: Session; onLogout: () => void }) {
   const [tab, setTab] = useState<Tab>('rooster');
   const [naam, setNaam] = useState('');
+  const [instellingen, setInstellingen] = useState(false);
   const client = useMemo(() => new MagisterClient(session, () => {}), [session]);
 
   // Verlopen sessie → terug naar inloggen.
@@ -186,20 +161,34 @@ function Main({ t, session, onLogout }: { t: Theme; session: Session; onLogout: 
     <Screen t={t}>
       <View style={styles.header}>
         <Text style={[styles.h2, { color: t.text }]}>{naam ? `Hoi ${naam}` : ' '}</Text>
-        <Pressable onPress={onLogout} hitSlop={10}>
-          <Text style={{ color: t.sub }}>Uitloggen</Text>
+        <Pressable onPress={() => setInstellingen(true)} hitSlop={12} accessibilityLabel="Instellingen">
+          <Text style={{ fontSize: 22 }}>⚙️</Text>
         </Pressable>
       </View>
 
       <View style={styles.flex}>
-        {tab === 'rooster' && <RoosterTab t={t} client={client} handle={handle} />}
-        {tab === 'huiswerk' && <HuiswerkTab t={t} client={client} handle={handle} />}
-        {tab === 'cijfers' && <CijfersTab t={t} client={client} handle={handle} />}
+        {instellingen ? (
+          <Instellingen
+            t={t}
+            client={client}
+            naam={naam}
+            schoolHost={session.schoolHost}
+            onClose={() => setInstellingen(false)}
+            onLogout={onLogout}
+          />
+        ) : (
+          <>
+            {tab === 'rooster' && <RoosterTab t={t} client={client} handle={handle} />}
+            {tab === 'huiswerk' && <HuiswerkTab t={t} client={client} handle={handle} />}
+            {tab === 'cijfers' && <CijfersTab t={t} client={client} handle={handle} />}
+            {tab === 'afwezig' && <AfwezigheidTab t={t} client={client} handle={handle} />}
+          </>
+        )}
       </View>
 
       <View style={[styles.tabbar, { backgroundColor: t.card, borderTopColor: t.line }]}>
         {TABS.map(([key, icon, label]) => (
-          <Pressable key={key} onPress={() => setTab(key)} style={styles.tabItem}>
+          <Pressable key={key} onPress={() => { setTab(key); setInstellingen(false); }} style={styles.tabItem}>
             <Text style={{ fontSize: 20, opacity: tab === key ? 1 : 0.5 }}>{icon}</Text>
             <Text style={{ color: tab === key ? t.accent : t.sub, fontSize: 12, fontWeight: tab === key ? '700' : '500' }}>
               {label}
@@ -209,32 +198,6 @@ function Main({ t, session, onLogout }: { t: Theme; session: Session; onLogout: 
       </View>
     </Screen>
   );
-}
-
-type TabProps = { t: Theme; client: MagisterClient; handle: (e: unknown) => string };
-
-/** Laad data, met pull-to-refresh en foutmelding. */
-function useLoad<T>(fn: () => Promise<T>, handle: (e: unknown) => string, deps: unknown[]) {
-  const [data, setData] = useState<T | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      setData(await fn());
-    } catch (e) {
-      setData(null);
-      setError(handle(e));
-    } finally {
-      setLoading(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
-  useEffect(() => {
-    load();
-  }, [load]);
-  return { data, loading, error, load };
 }
 
 // ---------- rooster ----------
@@ -391,105 +354,3 @@ function HuiswerkTab({ t, client, handle }: TabProps) {
     />
   );
 }
-
-// ---------- cijfers ----------
-function CijfersTab({ t, client, handle }: TabProps) {
-  const { data, loading, error, load } = useLoad(() => client.laatsteCijfers(), handle, [client]);
-
-  return (
-    <FlatList
-      data={data ?? []}
-      keyExtractor={(c, i) => `${c.vakCode}-${c.omschrijving}-${i}`}
-      contentContainerStyle={styles.list}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={t.accent} />}
-      ListHeaderComponent={<Text style={[styles.sectionNote, { color: t.sub }]}>Laatste cijfers</Text>}
-      ListEmptyComponent={!loading ? <Leeg t={t} text={error || 'Nog geen cijfers'} isError={!!error} /> : undefined}
-      renderItem={({ item }) => <CijferRij t={t} c={item} />}
-    />
-  );
-}
-
-function CijferRij({ t, c }: { t: Theme; c: Cijfer }) {
-  const n = cijferGetal(c.waarde);
-  const onvoldoende = c.voldoende === false || (n !== null && n < 5.5);
-  return (
-    <View style={[styles.card, styles.row, { backgroundColor: t.card, borderColor: t.line }]}>
-      <View
-        style={[
-          styles.cijfer,
-          { backgroundColor: onvoldoende ? t.badBg : 'transparent', borderColor: onvoldoende ? t.bad : t.line },
-        ]}
-      >
-        <Text style={[styles.cijferText, { color: onvoldoende ? t.bad : t.text }]}>{c.waarde || '–'}</Text>
-      </View>
-      <View style={styles.flex}>
-        <Text style={[styles.vak, { color: t.text }]} numberOfLines={1}>
-          {c.vak}
-        </Text>
-        <Text style={{ color: t.sub }} numberOfLines={2}>
-          {c.omschrijving}
-        </Text>
-        <Text style={{ color: t.sub, fontSize: 12, marginTop: 2 }}>
-          {c.ingevoerdOp ? c.ingevoerdOp.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : ''}
-          {c.weegfactor != null ? `  ·  weging ${c.weegfactor}x` : ''}
-          {!c.teltMee ? '  ·  telt niet mee' : ''}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
-/** Long text collapsed, "Meer tonen" to expand. */
-function Inklapbaar({ t, text, regels }: { t: Theme; text: string; regels: number }) {
-  const [open, setOpen] = useState(false);
-  const lang = text.split('\n').length > regels || text.length > regels * 45;
-  return (
-    <Pressable onPress={() => lang && setOpen(!open)} disabled={!lang}>
-      <Text style={{ color: t.text, marginTop: 2, lineHeight: 20 }} numberOfLines={open ? undefined : regels}>
-        {text}
-      </Text>
-      {lang && <Text style={{ color: t.accent, marginTop: 4, fontWeight: '600' }}>{open ? 'Minder tonen' : 'Meer tonen'}</Text>}
-    </Pressable>
-  );
-}
-
-function Leeg({ t, text, isError }: { t: Theme; text: string; isError?: boolean }) {
-  return <Text style={[styles.leeg, { color: isError ? t.bad : t.sub }]}>{text}</Text>;
-}
-
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  loginWrap: { padding: 24, paddingTop: 64, gap: 12 },
-  h1: { fontSize: 34, fontWeight: '800' },
-  h2: { fontSize: 22, fontWeight: '700' },
-  p: { fontSize: 16, marginBottom: 24 },
-  label: { fontSize: 14, fontWeight: '600' },
-  inputRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 14 },
-  input: { flex: 1, fontSize: 16, paddingVertical: 14 },
-  button: { borderRadius: 12, paddingVertical: 15, alignItems: 'center', marginTop: 4 },
-  buttonText: { fontSize: 16, fontWeight: '700' },
-  error: { fontSize: 14 },
-  note: { borderWidth: 1, borderRadius: 12, padding: 14, marginTop: 24 },
-  noteTitle: { fontWeight: '700', marginBottom: 6 },
-  noteText: { lineHeight: 20 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10 },
-  dayNav: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12, marginBottom: 4 },
-  navBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  dayTitle: { textAlign: 'center', fontSize: 17, fontWeight: '700' },
-  list: { padding: 16, gap: 10, paddingBottom: 32 },
-  card: { borderWidth: 1, borderRadius: 14, padding: 14 },
-  uur: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  uurNum: { fontSize: 16, fontWeight: '800' },
-  vak: { fontSize: 16, fontWeight: '700', flexShrink: 1 },
-  badge: { fontSize: 11, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, overflow: 'hidden', marginLeft: 'auto' },
-  hw: { borderTopWidth: 1, marginTop: 10, paddingTop: 10 },
-  sectionNote: { fontSize: 13, marginBottom: 2 },
-  dagKop: { fontSize: 15, fontWeight: '700', marginTop: 8, marginBottom: 6 },
-  cijfer: { width: 52, height: 52, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  cijferText: { fontSize: 18, fontWeight: '800' },
-  leeg: { textAlign: 'center', marginTop: 48, fontSize: 15 },
-  tabbar: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 6, paddingBottom: 4 },
-  tabItem: { flex: 1, alignItems: 'center', gap: 2 },
-});

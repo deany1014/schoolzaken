@@ -3,6 +3,7 @@
  * Deze app schrijft nooit iets naar Magister.
  */
 import { ensureFresh, Session } from './auth';
+import { log, maskeer, vorm } from './log';
 
 export class SessionExpired extends Error {}
 
@@ -53,18 +54,33 @@ export class MagisterClient {
   ) {}
 
   private async get<T>(path: string): Promise<T> {
+    const naam = maskeer(path.split('?')[0]);
     try {
       this.session = await ensureFresh(this.session);
       this.onSession(this.session);
-    } catch {
+    } catch (e: any) {
+      log(`Token verversen mislukt: ${e?.message ?? e}`, true);
       throw new SessionExpired('Je sessie is verlopen, log opnieuw in');
     }
-    const res = await fetch(`https://${this.session.schoolHost}/api/${path}`, {
-      headers: { Authorization: `Bearer ${this.session.accessToken}`, Accept: 'application/json' },
-    });
-    if (res.status === 401) throw new SessionExpired('Je sessie is verlopen, log opnieuw in');
-    if (!res.ok) throw new Error(`Magister gaf fout ${res.status} op ${path.split('?')[0]}`);
-    return res.json();
+    const t0 = Date.now();
+    let res: Response;
+    try {
+      res = await fetch(`https://${this.session.schoolHost}/api/${path}`, {
+        headers: { Authorization: `Bearer ${this.session.accessToken}`, Accept: 'application/json' },
+      });
+    } catch (e: any) {
+      log(`GET ${naam} → netwerkfout: ${e?.message ?? e}`, true);
+      throw new Error('Geen verbinding met Magister');
+    }
+    const ms = Date.now() - t0;
+    if (!res.ok) {
+      log(`GET ${naam} → ${res.status} (${ms} ms)`, true);
+      if (res.status === 401) throw new SessionExpired('Je sessie is verlopen, log opnieuw in');
+      throw new Error(`Magister gaf fout ${res.status} op ${naam}`);
+    }
+    const data = await res.json();
+    log(`GET ${naam} → ${res.status} (${ms} ms) ${vorm(data)}`);
+    return data;
   }
 
   async naam(): Promise<string> {
@@ -129,7 +145,167 @@ export class MagisterClient {
       };
     });
   }
+
+  /** Alle inschrijvingen (één per schooljaar), oudste eerst. */
+  async aanmeldingen(): Promise<Aanmelding[]> {
+    if (this.aanmeldingenCache) return this.aanmeldingenCache;
+    const id = await this.pid();
+    const data = await this.get<any>(`personen/${id}/aanmeldingen?begin=2000-01-01&einde=2100-01-01`);
+    const items: Aanmelding[] = (data?.Items ?? data?.items ?? []).map((a: any): Aanmelding => ({
+      id: a.Id ?? a.id,
+      begin: new Date(a.Start ?? a.Begin ?? a.begin),
+      einde: new Date(a.Einde ?? a.einde),
+      naam: a.Studie?.Omschrijving ?? a.Lesperiode ?? '',
+      groep: a.Groep?.Omschrijving ?? a.Groep?.Code ?? '',
+    }));
+    if (!items.length) throw new Error('Geen inschrijving gevonden');
+    items.sort((x, y) => x.begin.getTime() - y.begin.getTime());
+    this.aanmeldingenCache = items;
+    return items;
+  }
+  private aanmeldingenCache: Aanmelding[] | null = null;
+
+  /** De huidige inschrijving (dit schooljaar). */
+  async aanmelding(): Promise<Aanmelding> {
+    const items = await this.aanmeldingen();
+    const nu = Date.now();
+    return items.find((a) => a.begin.getTime() <= nu && nu <= a.einde.getTime()) ?? items[items.length - 1];
+  }
+
+  /**
+   * Cijferoverzicht zoals in Magister: dit schooljaar plus vorige jaren, omdat de losse PTA-cijfers
+   * van vorig jaar in de vorige inschrijving staan. Bij dezelfde kolom wint het nieuwste jaar.
+   */
+  async cijferOverzicht(): Promise<OverzichtCijfer[]> {
+    const id = await this.pid();
+    const huidig = await this.aanmelding();
+    const jaren = (await this.aanmeldingen()).filter((a) => a.begin.getTime() <= huidig.begin.getTime());
+    const perJaar = await Promise.all(
+      jaren.map((a) =>
+        this.get<any>(
+          `personen/${id}/aanmeldingen/${a.id}/cijfers/cijferoverzichtvooraanmelding?actievePerioden=false&alleenBerekendeKolommen=false&alleenPTAKolommen=false`,
+        )
+          .then((data) => ({ a, items: (data?.Items ?? data?.items ?? []) as any[] }))
+          // Een oud jaar dat niet laadt mag het overzicht niet breken.
+          .catch((e) => {
+            if (a.id === huidig.id) throw e;
+            return { a, items: [] as any[] };
+          }),
+      ),
+    );
+    const uit = new Map<string, OverzichtCijfer>();
+    for (const { a, items } of perJaar) {
+      for (const c of items) {
+        const k = c.CijferKolom ?? {};
+        const v = c.Vak ?? {};
+        const p = c.CijferPeriode ?? {};
+        const soort = k.KolomSoort ?? 1;
+        const nummer = String(k.KolomNummer ?? '').trim() || String(k.KolomNaam ?? '').replace(/^[A-Za-z]+/, '');
+        const cijfer: OverzichtCijfer = {
+          aanmeldingId: a.id,
+          kolomId: k.Id ?? 0,
+          kolomNummer: nummer,
+          kolomNaam: String(k.KolomNaam ?? ''),
+          kolomKop: String(k.KolomKop ?? ''),
+          kolomOmschrijving: k.KolomOmschrijving ?? '',
+          // KolomSoort 1 = cijfer (ook als het uit deelcijfers bestaat), de rest berekent Magister (gemiddelde, SE).
+          berekend: soort !== 1,
+          pta: !!k.IsPTAKolom,
+          herkansing: !!k.IsHerkansingKolom,
+          periodeNaam: p.Naam ?? '',
+          vakCode: String(v.Afkorting ?? '').toLowerCase(),
+          vak: v.Omschrijving ?? v.Afkorting ?? '',
+          vakVolgnummer: v.Volgnr ?? 0,
+          waarde: String(c.CijferStr ?? '').trim(),
+          voldoende: c.IsVoldoende ?? null,
+          teltMee: c.TeltMee ?? true,
+          inhalen: !!c.Inhalen,
+          vrijstelling: !!c.Vrijstelling,
+          datum: c.DatumIngevoerd ? new Date(c.DatumIngevoerd) : null,
+        };
+        uit.set(`${cijfer.vakCode}|${nummer || cijfer.kolomId}`, cijfer);
+      }
+    }
+    return [...uit.values()];
+  }
+
+  /** Weging en omschrijving van één cijferkolom. */
+  async kolomInfo(kolomId: number, aanmeldingId: number): Promise<KolomInfo> {
+    const cached = this.kolomCache.get(kolomId);
+    if (cached) return cached;
+    const id = await this.pid();
+    const k = await this.get<any>(`personen/${id}/aanmeldingen/${aanmeldingId}/cijfers/extracijferkolominfo/${kolomId}`);
+    const info: KolomInfo = {
+      weging: Number(k?.Weging ?? k?.weging ?? 0) || 0,
+      omschrijving: k?.WerkInformatieOmschrijving || k?.KolomOmschrijving || '',
+    };
+    this.kolomCache.set(kolomId, info);
+    return info;
+  }
+  private kolomCache = new Map<number, KolomInfo>();
+
+  /** Absenties (te laat, ziek, absent ...) tussen twee datums. */
+  async absenties(van: Date, tot: Date): Promise<Absentie[]> {
+    const id = await this.pid();
+    const data = await this.get<any>(`personen/${id}/absenties?van=${ymd(van)}&tot=${ymd(tot)}`);
+    const items: any[] = data?.Items ?? data?.items ?? [];
+    return items
+      .map((a): Absentie => {
+        const af = a.Afspraak ?? {};
+        const uur = af.LesuurVan ?? a.Lesuur;
+        return {
+          id: a.Id,
+          start: new Date(a.Start ?? af.Start),
+          lesuur: uur ? String(uur) : '',
+          vak: af.Vakken?.[0]?.Naam ?? af.Omschrijving ?? '',
+          soort: a.Omschrijving ?? a.Code ?? '',
+          code: a.Code ?? '',
+          type: a.Verantwoordingtype ?? a.VerantwoordingType ?? 0,
+          geoorloofd: !!a.Geoorloofd,
+          afgehandeld: a.Afgehandeld ?? true,
+        };
+      })
+      .sort((a, b) => b.start.getTime() - a.start.getTime());
+  }
 }
+
+export type Aanmelding = { id: number; begin: Date; einde: Date; naam: string; groep: string };
+
+export type OverzichtCijfer = {
+  aanmeldingId: number;
+  kolomId: number;
+  kolomNummer: string; // "200", "401", "900"
+  kolomNaam: string; // "AK200"
+  kolomKop: string; // "PTA2", "TW", "SE"
+  kolomOmschrijving: string;
+  berekend: boolean;
+  pta: boolean;
+  herkansing: boolean;
+  periodeNaam: string;
+  vakCode: string;
+  vak: string;
+  vakVolgnummer: number;
+  waarde: string;
+  voldoende: boolean | null;
+  teltMee: boolean;
+  inhalen: boolean;
+  vrijstelling: boolean;
+  datum: Date | null;
+};
+
+export type KolomInfo = { weging: number; omschrijving: string };
+
+export type Absentie = {
+  id: number;
+  start: Date;
+  lesuur: string;
+  vak: string;
+  soort: string; // "Absent", "Ziek", "Te laat", ...
+  code: string;
+  type: number;
+  geoorloofd: boolean;
+  afgehandeld: boolean;
+};
 
 function ymd(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
@@ -157,3 +333,4 @@ export function cijferGetal(w: string): number | null {
   const n = parseFloat(w.replace(',', '.'));
   return Number.isFinite(n) ? n : null;
 }
+

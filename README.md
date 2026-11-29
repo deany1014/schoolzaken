@@ -1,6 +1,13 @@
 # Schoolzaken: een eigen Magister-app voor Android
 
-Een kleine, snelle app voor je **rooster**, **huiswerk** en **cijfers** uit Magister.
+Een kleine, snelle app voor je **rooster**, **huiswerk**, **cijfers** en **afwezigheid** uit Magister.
+
+- **Rooster** per dag, met uitval en wijzigingen
+- **Huiswerk** en toetsen voor de komende 3 weken
+- **Cijfers**: je laatste cijfers en een cijferoverzicht als tabel (per PTA/periode, in landschap op volledig scherm)
+- **Cijfercalculator** per vak: wat moet je halen voor een bepaald gemiddelde, en een grafiek waarover je sleept om te zien wat elk cijfer met je gemiddelde doet
+- **Afwezigheid**: te laat, ziek, absent, geoorloofd of niet
+- **Instellingen**: app-versie, een check of er een nieuwe versie is, en logs (zonder cijfers of namen) om problemen te melden
 De app is alleen-lezen: hij verandert nooit iets in Magister.
 
 ## Waarom je hier wél kunt inloggen
@@ -75,4 +82,8 @@ GitHub Actions bouwt dan de APK, ondertekent hem met de vaste sleutel en zet hem
 - Login: `accounts.magister.net/connect/authorize`, `response_type=code id_token`, PKCE S256,
   scopes `openid profile offline_access magister.mobile magister.ecs`
 - API: `GET /api/account`, `GET /api/personen/{id}/afspraken?van=&tot=`,
-  `GET /api/personen/{id}/cijfers/laatste?top=50`
+  `GET /api/personen/{id}/cijfers/laatste?top=50`, `GET /api/personen/{id}/aanmeldingen`,
+  `GET /api/personen/{id}/aanmeldingen/{aid}/cijfers/cijferoverzichtvooraanmelding`,
+  `GET /api/personen/{id}/aanmeldingen/{aid}/cijfers/extracijferkolominfo/{kolomId}` (weging),
+  `GET /api/personen/{id}/absenties?van=&tot=`
+- Updatecheck: alleen `api.github.com/repos/deany1014/schoolzaken/releases/latest` (versienummer)
