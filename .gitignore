@@ -39,3 +39,9 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+Schoolzaken.apk
+
+# native module build output
+modules/*/android/build/
+modules/*/android/.cxx/
+build.log
