@@ -10,6 +10,7 @@ Een kleine, snelle app voor je **rooster**, **huiswerk**, **cijfers** en **afwez
 - **Examen** (vmbo, havo, vwo): aftellen naar je eerste examen, het examenrooster van 2027 voor je eigen vakken, een slaag-zakcheck met je SE-cijfers uit Magister, en per vak wat je op je CE moet halen, oefenexamens en de syllabus
 - **Meldingen** als een les vervalt of verandert, of als er een nieuw cijfer is (zelf aan te zetten, cijfer in de melding tonen is optioneel)
 - **Widget** voor je startscherm met de lessen van vandaag (of de volgende schooldag), tik erop om de app te openen
+- **Thema's**: Systeem, Wit, Zwart, OLED, GTA VI en Minecraft (met eigen lettertypes), ook voor de widget
 - **Werkt ook als Magister plat ligt**: je rooster (deze en volgende week), cijfers en afwezigheid blijven zichtbaar
 - **Instellingen**: app-versie, een check of er een nieuwe versie is, en logs (zonder cijfers of namen) om problemen te melden
 De app is alleen-lezen: hij verandert nooit iets in Magister.

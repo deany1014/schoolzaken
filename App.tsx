@@ -4,11 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  ImageBackground,
   Pressable,
   RefreshControl,
   ScrollView,
-  Text,
-  TextInput,
   useColorScheme,
   View,
 } from 'react-native';
@@ -19,6 +18,7 @@ import { CijfersTab } from './src/cijfers';
 import { AfwezigheidTab } from './src/afwezigheid';
 import { Instellingen } from './src/instellingen';
 import { RoosterTab } from './src/rooster';
+import { themaVoor, useThema } from './src/thema';
 import { ExamenTab } from './src/examenscherm';
 import { wisExamen } from './src/examen';
 import { Menu, MenuItem } from './src/menu';
@@ -28,26 +28,30 @@ import { wisCache } from './src/cache';
 import { werkWidgetBij } from './src/widget';
 import {
   DAGEN,
-  dark,
   datumLang,
+  FontContext,
   Inklapbaar,
   Leeg,
-  light,
   plusDagen,
   startVanDag,
   styles,
   TabProps,
+  Text,
+  TextInput,
   Theme,
   tijd,
   useLoad,
 } from './src/ui';
 
 export default function App() {
-  const t = useColorScheme() === 'dark' ? dark : light;
+  const keuze = useThema();
+  const t = themaVoor(keuze, useColorScheme() === 'dark');
   return (
     <>
-      <StatusBar style={t === dark ? 'light' : 'dark'} />
-      <Root t={t} />
+      <StatusBar style={t.donker ? 'light' : 'dark'} />
+      <FontContext value={{ font: t.font, kop: t.kopFont }}>
+        <Root t={t} />
+      </FontContext>
     </>
   );
 }
@@ -86,7 +90,16 @@ function Root({ t }: { t: Theme }) {
 /** Full screen that stays clear of the status bar and navigation bar. */
 function Screen({ t, children }: { t: Theme; children: React.ReactNode }) {
   const { top, bottom } = useInsets();
-  return <View style={[styles.flex, { backgroundColor: t.bg, paddingTop: top, paddingBottom: bottom }]}>{children}</View>;
+  const stijl = [styles.flex, { backgroundColor: t.bg, paddingTop: top, paddingBottom: bottom }];
+  if (t.textuur !== null) {
+    // Tiled background picture (Minecraft theme).
+    return (
+      <ImageBackground source={t.textuur} resizeMode="repeat" style={stijl}>
+        {children}
+      </ImageBackground>
+    );
+  }
+  return <View style={stijl}>{children}</View>;
 }
 
 // ---------- inloggen ----------

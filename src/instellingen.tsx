@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, Linking, Pressable, ScrollView, Share, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Linking, Pressable, ScrollView, Share, Switch, useColorScheme, View } from 'react-native';
 import { getAppInfo } from '../modules/insets';
 import type { MagisterClient } from './api';
 import { log, logs, logsAlsTekst, wisLogs } from './log';
 import { controleer, laatsteControle, leesInstellingen, MeldInstellingen, testMelding, vraagToestemming, zetInstellingen } from './meldingen';
-import { styles, Theme } from './ui';
+import { THEMAS, themaVoor, useThema, zetThema } from './thema';
+import { styles, Text, Theme } from './ui';
+import { werkWidgetBij } from './widget';
 
 const REPO = 'https://github.com/deany1014/schoolzaken';
 const DOWNLOAD = `${REPO}/releases/latest/download/Schoolzaken.apk`;
@@ -88,6 +90,9 @@ export function Instellingen({
         )}
         <Knop t={t} label="Broncode op GitHub" onPress={() => Linking.openURL(REPO)} />
       </View>
+
+      <Text style={[styles.sectie, { color: t.sub }]}>Thema</Text>
+      <ThemaKiezer t={t} />
 
       <Text style={[styles.sectie, { color: t.sub }]}>Meldingen</Text>
       <MeldingenKaart t={t} />
@@ -259,6 +264,39 @@ function Schakel({
         {!!uitleg && <Text style={{ color: t.sub, fontSize: 12 }}>{uitleg}</Text>}
       </View>
       <Switch value={waarde} onValueChange={onChange} trackColor={{ true: t.accent, false: t.line }} thumbColor={waarde ? '#FFFFFF' : t.sub} />
+    </View>
+  );
+}
+
+/** Theme chips with a small colour preview; the widget is redrawn in the new theme. */
+function ThemaKiezer({ t }: { t: Theme }) {
+  const keuze = useThema();
+  const systeemDonker = useColorScheme() === 'dark';
+  return (
+    <View style={[styles.card, { backgroundColor: t.card, borderColor: t.line, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }]}>
+      {THEMAS.map(([k, label]) => {
+        const p = themaVoor(k, systeemDonker);
+        const gekozen = k === keuze;
+        return (
+          <Pressable
+            key={k}
+            onPress={() => {
+              zetThema(k);
+              werkWidgetBij();
+            }}
+            style={{
+              width: '31%', flexGrow: 1, alignItems: 'center', gap: 6, paddingVertical: 10, borderRadius: 12,
+              borderWidth: gekozen ? 2 : 1, borderColor: gekozen ? t.accent : t.line,
+            }}
+          >
+            <View style={{ width: 44, height: 28, borderRadius: 8, backgroundColor: p.bg, borderWidth: 1, borderColor: p.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+              <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: p.accent }} />
+              <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: p.card, borderWidth: 1, borderColor: p.line }} />
+            </View>
+            <Text style={{ color: gekozen ? t.accent : t.text, fontWeight: gekozen ? '700' : '500', fontSize: 13 }}>{label}</Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }

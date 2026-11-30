@@ -12,38 +12,79 @@ export const MAX_PAUZE = 30;
 
 export type Rij =
   | { soort: 'les'; les: Les }
-  /** van/tot = lesson hours, null when the school doesn't give hours. */
-  | { soort: 'tussenuur'; van: number | null; tot: number | null }
+  /**
+   * van/tot = lesson hours, null when the school doesn't give hours.
+   * vervallen = cancelled lessons that cause this free period (empty for a normal gap).
+   */
+  | { soort: 'tussenuur'; van: number | null; tot: number | null; vervallen: Les[] }
   | { soort: 'pauze'; begin: Date; minuten: number };
 
 const ms = (d: Date) => new Date(d).getTime();
 
+/**
+ * A cancelled lesson between two lessons that do go ahead becomes a free period: it's shown as a
+ * tussenuur that mentions the cancelled lesson. Cancelled lessons at the start or end of the day
+ * stay normal rows (you start later or go home earlier).
+ */
 export function dagRijen(lessen: Les[]): Rij[] {
+  const doorgaand = lessen.filter((l) => !l.heleDag && !l.vervallen);
+  const eersteStart = doorgaand.length ? Math.min(...doorgaand.map((l) => ms(l.start))) : 0;
+  const laatsteEinde = doorgaand.length ? Math.max(...doorgaand.map((l) => ms(l.einde))) : 0;
+  const isGat = (l: Les) => !l.heleDag && l.vervallen && ms(l.start) >= eersteStart && ms(l.einde) <= laatsteEinde;
+
   const rijen: Rij[] = [];
   let vorigUur: number | null = null;
   let vorigEinde: number | null = null;
+  let wacht: Les[] = [];
   for (const les of lessen) {
     if (les.heleDag) {
       rijen.push({ soort: 'les', les });
       continue;
     }
+    if (isGat(les)) {
+      // Decided once the next lesson that goes ahead is known.
+      wacht.push(les);
+      continue;
+    }
     const u = uren(les);
-    if (vorigEinde !== null) {
-      const gat = Math.round((ms(les.start) - vorigEinde) / 60000);
+    let gat: Rij | null = null;
+    if (vorigEinde !== null && !les.vervallen) {
+      const min = Math.round((ms(les.start) - vorigEinde) / 60000);
       if (u && vorigUur !== null && u[0] > vorigUur + 1) {
         // A lesson hour without a lesson: free period, also when it's shorter than a full hour.
-        rijen.push({ soort: 'tussenuur', van: vorigUur + 1, tot: u[0] - 1 });
-      } else if (gat > 0 && gat <= MAX_PAUZE) {
-        rijen.push({ soort: 'pauze', begin: new Date(vorigEinde), minuten: gat });
-      } else if (gat > MAX_PAUZE) {
-        rijen.push({ soort: 'tussenuur', van: null, tot: null });
+        gat = { soort: 'tussenuur', van: vorigUur + 1, tot: u[0] - 1, vervallen: wacht };
+      } else if (min > MAX_PAUZE || (min > 0 && wacht.length)) {
+        gat = { soort: 'tussenuur', van: null, tot: null, vervallen: wacht };
+      } else if (min > 0) {
+        gat = { soort: 'pauze', begin: new Date(vorigEinde), minuten: min };
       }
     }
+    if (gat?.soort === 'tussenuur' && gat.van === null && wacht.length) {
+      // No lesson hours from the gap itself: take them from the cancelled lessons.
+      const u2 = wacht.map(uren).filter((x): x is [number, number] => !!x);
+      if (u2.length) {
+        gat.van = Math.min(...u2.map((x) => x[0]));
+        gat.tot = Math.max(...u2.map((x) => x[1]));
+      }
+    }
+    // Cancelled lessons that don't leave a free period (e.g. replaced by another lesson) stay normal rows.
+    if (gat?.soort !== 'tussenuur') for (const v of wacht) rijen.push({ soort: 'les', les: v });
+    if (gat) rijen.push(gat);
+    wacht = [];
     rijen.push({ soort: 'les', les });
-    if (u) vorigUur = Math.max(vorigUur ?? 0, u[1]);
-    vorigEinde = Math.max(vorigEinde ?? 0, ms(les.einde));
+    if (!les.vervallen) {
+      if (u) vorigUur = Math.max(vorigUur ?? 0, u[1]);
+      vorigEinde = Math.max(vorigEinde ?? 0, ms(les.einde));
+    }
   }
+  for (const v of wacht) rijen.push({ soort: 'les', les: v });
   return rijen;
+}
+
+/** Subjects of the cancelled lessons behind a free period: "Wiskunde vervalt". */
+export function uitvalTekst(vervallen: Les[]) {
+  const vakken = [...new Set(vervallen.map((l) => l.vak || l.omschrijving))];
+  return vakken.length ? `${vakken.join(', ')} ${vakken.length === 1 ? 'vervalt' : 'vervallen'}` : '';
 }
 
 /** "Tussenuur" / "Tussenuren" and the hour label ("3", "3-4" or ""). */

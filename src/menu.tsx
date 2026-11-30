@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Animated, BackHandler, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Theme } from './ui';
+import { Animated, BackHandler, Easing, Pressable, StyleSheet, View } from 'react-native';
+import { Text, Theme } from './ui';
 
 export type MenuItem<K extends string> = { key: K; icoon: string; label: string; scheiding?: boolean };
 

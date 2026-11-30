@@ -3,18 +3,7 @@
  * SE grades from Magister. Level and subjects are chosen by the user (like mijneindexamen.nl).
  */
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  BackHandler,
-  Linking,
-  Modal,
-  Pressable,
-  ScrollView,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, BackHandler, Linking, Modal, Pressable, ScrollView, Switch, View } from 'react-native';
 import type { OverzichtCijfer } from './api';
 import {
   ALLEEN_SE,
@@ -37,7 +26,7 @@ import {
 } from './examen';
 import { EXAMEN_JAAR, EXAMENS } from './examen-data';
 import { useInsets } from './insets';
-import { fmt, styles, TabProps, Theme } from './ui';
+import { fmt, styles, TabProps, Text, TextInput, Theme } from './ui';
 
 const DAG = 24 * 60 * 60 * 1000;
 const MAANDEN = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];

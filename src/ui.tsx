@@ -1,19 +1,48 @@
 /** Shared theme, helpers and small components. */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Pressable, Text as RNText, TextInput as RNTextInput, StyleSheet, TextInputProps, TextProps, View } from 'react-native';
 import type { MagisterClient } from './api';
 
 export const light = {
   bg: '#F4F5F7', card: '#FFFFFF', text: '#14161A', sub: '#5B6270', line: '#E3E6EB',
   accent: '#2F6BFF', accentText: '#FFFFFF', accentBg: '#E6EEFF',
   bad: '#D93636', badBg: '#FDECEC', warn: '#B26A00', warnBg: '#FFF4E0', good: '#1E8A4C', goodBg: '#E3F5EA',
+  /** Dark background: light status bar icons. */
+  donker: false,
+  /** Font family for all text (embedded via the expo-font plugin), or the system font. */
+  font: undefined as string | undefined,
+  /** Font for big headings (20 and up), on top of `font`. */
+  kopFont: undefined as string | undefined,
+  /** Tiled background image behind the screens. */
+  textuur: null as number | null,
 };
 export const dark: typeof light = {
   bg: '#0F1115', card: '#1A1D23', text: '#ECEEF2', sub: '#9AA1AD', line: '#2A2E36',
   accent: '#6E98FF', accentText: '#0F1115', accentBg: '#1F2D4D',
   bad: '#FF6B6B', badBg: '#3A1E1E', warn: '#FFB547', warnBg: '#3A2E17', good: '#4CD08A', goodBg: '#173025',
+  donker: true,
+  font: undefined,
+  kopFont: undefined,
+  textuur: null,
 };
 export type Theme = typeof light;
+
+/** The theme's font; Text and TextInput below pick it up, so every screen follows the theme. */
+export const FontContext = createContext<{ font?: string; kop?: string }>({});
+
+export function Text(props: TextProps) {
+  const { font, kop } = useContext(FontContext);
+  if (!font && !kop) return <RNText {...props} />;
+  const groot = !!kop && (StyleSheet.flatten(props.style)?.fontSize ?? 14) >= 20;
+  // A display font has one weight: no extra (fake) bold on top of it.
+  const extra = groot ? { fontFamily: kop, fontWeight: 'normal' as const } : font ? { fontFamily: font } : null;
+  return <RNText {...props} style={[props.style, extra]} />;
+}
+
+export function TextInput(props: TextInputProps) {
+  const { font } = useContext(FontContext);
+  return <RNTextInput {...props} style={font ? [props.style, { fontFamily: font }] : props.style} />;
+}
 
 export type TabProps = { t: Theme; client: MagisterClient; handle: (e: unknown) => string };
 

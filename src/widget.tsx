@@ -9,10 +9,11 @@ import { FlexWidget, ListWidget, registerWidgetTaskHandler, requestWidgetUpdate,
 import type { WidgetTaskHandlerProps } from 'react-native-android-widget';
 import { Les, MagisterClient } from './api';
 import { restoreSession } from './auth';
-import { dagRijen, Rij, tussenuurTekst } from './dag';
+import { dagRijen, Rij, tussenuurTekst, uitvalTekst } from './dag';
 import { lees, naOpslaan } from './cache';
 import { log } from './log';
-import { dark, light, Theme } from './ui';
+import { widgetThemas } from './thema';
+import { Theme } from './ui';
 
 export const WIDGET = 'Rooster';
 
@@ -166,6 +167,9 @@ function GatRij({ t, r }: { t: Theme; r: Exclude<Rij, { soort: 'les' }> }) {
       >
         <TextWidget text={uur} style={{ fontSize: 13, fontWeight: '700', width: 34, textAlign: 'center', color: k(t.sub) }} />
         <TextWidget text={tekst} style={{ fontSize: 13, color: k(t.sub), marginLeft: 10 }} />
+        {r.vervallen.length > 0 && (
+          <TextWidget text={` · ${uitvalTekst(r.vervallen)}`} maxLines={1} truncate="END" style={{ fontSize: 12, color: k(t.bad) }} />
+        )}
       </FlexWidget>
     </FlexWidget>
   );
@@ -217,7 +221,8 @@ function RoosterWidget({ t, inhoud }: { t: Theme; inhoud: Inhoud }) {
 
 async function teken() {
   const inhoud = await bepaalInhoud();
-  return { light: <RoosterWidget t={light} inhoud={inhoud} />, dark: <RoosterWidget t={dark} inhoud={inhoud} /> };
+  const t = widgetThemas();
+  return { light: <RoosterWidget t={t.light} inhoud={inhoud} />, dark: <RoosterWidget t={t.dark} inhoud={inhoud} /> };
 }
 
 /** Redraw all placed widgets (no-op when none is placed). */

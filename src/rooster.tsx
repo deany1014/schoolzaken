@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { FlatList, Linking, Modal, PanResponder, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { FlatList, Linking, Modal, PanResponder, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { INFO_LABEL, Les } from './api';
-import { dagRijen, tussenuurTekst } from './dag';
+import { dagRijen, tussenuurTekst, uitvalTekst } from './dag';
 import { useInsets } from './insets';
-import { DAGEN, datumLang, Leeg, plusDagen, startVanDag, styles, TabProps, Theme, tijd, useLoad } from './ui';
+import { DAGEN, datumLang, Leeg, plusDagen, startVanDag, styles, TabProps, Text, Theme, tijd, useLoad } from './ui';
 
 const maandagVan = (d: Date) => plusDagen(startVanDag(d), -((d.getDay() + 6) % 7));
 const zelfdeDag = (a: Date, b: Date) => startVanDag(a).getTime() === startVanDag(b).getTime();
@@ -34,11 +34,16 @@ export function RoosterTab({ t, client, handle }: TabProps) {
 
   // Load the whole week at once, so switching days is instant.
   const { data, loading, error, load } = useLoad(
-    async () => ({ weekKey, lessen: await client.afspraken(maandag, plusDagen(maandag, 4)) }),
+    async () => {
+      const lessen = await client.afspraken(maandag, plusDagen(maandag, 4));
+      // When Magister is down this is the moment the stored copy was made.
+      return { weekKey, lessen, bijgewerkt: client.verouderd ?? Date.now() };
+    },
     handle,
     [client, weekKey],
   );
   const week = data?.weekKey === weekKey ? data.lessen : null;
+  const bijgewerkt = data?.weekKey === weekKey ? data.bijgewerkt : null;
   const vandaag = startVanDag(new Date());
 
   const lessen = (week ?? []).filter((l) => zelfdeDag(l.start, dag));
@@ -128,6 +133,13 @@ export function RoosterTab({ t, client, handle }: TabProps) {
           keyExtractor={(r, i) => (r.soort === 'les' ? String(r.les.id) : `${r.soort}-${i}`)}
           contentContainerStyle={{ padding: 12, paddingTop: 8, gap: 6, paddingBottom: 88 }}
           refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={t.accent} />}
+          ListFooterComponent={
+            bijgewerkt !== null ? (
+              <Text style={{ color: t.sub, opacity: 0.6, fontSize: 12, textAlign: 'center', marginTop: 10 }}>
+                {bijgewerktTekst(bijgewerkt)}
+              </Text>
+            ) : undefined
+          }
           ListEmptyComponent={
             week || error ? <Leeg t={t} text={error || 'Geen lessen 🎉'} isError={!!error} /> : undefined
           }
@@ -142,10 +154,22 @@ export function RoosterTab({ t, client, handle }: TabProps) {
                 <View style={{ flex: 1, height: 1, backgroundColor: t.line, marginLeft: 10 }} />
               </View>
             ) : (
-              <View style={[styles.row, { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderStyle: 'dashed', borderColor: t.line }]}>
+              // A free period; tap it when it comes from a cancelled lesson to see that lesson.
+              <Pressable
+                disabled={!item.vervallen.length}
+                onPress={() => setOpen(item.vervallen[0])}
+                style={[styles.row, { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderStyle: 'dashed', borderColor: item.vervallen.length ? t.bad : t.line }]}
+              >
                 <Text style={{ color: t.sub, width: 40, textAlign: 'center', fontWeight: '700' }}>{tussenuurTekst(item).uur}</Text>
-                <Text style={{ color: t.sub }}>{tussenuurTekst(item).tekst}</Text>
-              </View>
+                <View style={styles.flex}>
+                  <Text style={{ color: t.sub }}>{tussenuurTekst(item).tekst}</Text>
+                  {!!item.vervallen.length && (
+                    <Text style={{ color: t.bad, fontSize: 12 }} numberOfLines={1}>
+                      {uitvalTekst(item.vervallen)}
+                    </Text>
+                  )}
+                </View>
+              </Pressable>
             )
           }
         />
@@ -154,6 +178,13 @@ export function RoosterTab({ t, client, handle }: TabProps) {
       <LesDetail t={t} les={open} onClose={() => setOpen(null)} />
     </View>
   );
+}
+
+/** "Bijgewerkt om 08:12", or with the day when it's from an earlier day (offline copy). */
+function bijgewerktTekst(tijdstip: number) {
+  const d = new Date(tijdstip);
+  const dag = zelfdeDag(d, new Date()) ? '' : ` ${d.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' })}`;
+  return `Bijgewerkt${dag} om ${tijd(d)}`;
 }
 
 function LesRij({ t, les, nu, onPress }: { t: Theme; les: Les; nu: number; onPress: () => void }) {

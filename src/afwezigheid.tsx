@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import { FlatList, RefreshControl, Text, View } from 'react-native';
+import { FlatList, RefreshControl, View } from 'react-native';
 import { Absentie } from './api';
-import { datumLang, Leeg, startVanDag, styles, TabProps, Theme, useLoad } from './ui';
+import { datumLang, Leeg, startVanDag, styles, TabProps, Text, Theme, useLoad } from './ui';
 
 export function AfwezigheidTab({ t, client, handle }: TabProps) {
   const { data, loading, error, load } = useLoad(

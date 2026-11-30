@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator, BackHandler, FlatList, Modal, PanResponder, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { ActivityIndicator, BackHandler, FlatList, Modal, PanResponder, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useInsets } from './insets';
 import { Cijfer, cijferGetal, OverzichtCijfer } from './api';
-import { fmt, Leeg, Segment, styles, TabProps, Theme, useLoad } from './ui';
+import { fmt, Leeg, Segment, styles, TabProps, Text, TextInput, Theme, useLoad } from './ui';
 
 export function CijfersTab(p: TabProps) {
   const [modus, setModus] = useState<'laatste' | 'overzicht'>('laatste');
