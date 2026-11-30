@@ -9,6 +9,7 @@ import { FlexWidget, ListWidget, registerWidgetTaskHandler, requestWidgetUpdate,
 import type { WidgetTaskHandlerProps } from 'react-native-android-widget';
 import { Les, MagisterClient } from './api';
 import { restoreSession } from './auth';
+import { dagRijen, Rij, tussenuurTekst } from './dag';
 import { lees, naOpslaan } from './cache';
 import { log } from './log';
 import { dark, light, Theme } from './ui';
@@ -134,6 +135,42 @@ function LesRij({ t, l, actief }: { t: Theme; l: Les; actief: boolean }) {
   );
 }
 
+/** Free period (dashed outline) or break (thin line), like in the Rooster tab. */
+function GatRij({ t, r }: { t: Theme; r: Exclude<Rij, { soort: 'les' }> }) {
+  if (r.soort === 'pauze') {
+    return (
+      <FlexWidget clickAction="OPEN_APP" style={{ width: 'match_parent', paddingBottom: 6 }}>
+        <FlexWidget style={{ width: 'match_parent', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10 }}>
+          <TextWidget text="☕" style={{ fontSize: 12, width: 34, textAlign: 'center', color: k(t.sub) }} />
+          <TextWidget text={`Pauze · ${r.minuten} min`} style={{ fontSize: 12, color: k(t.sub), marginLeft: 10 }} />
+          <FlexWidget style={{ flex: 1, height: 1, backgroundColor: k(t.line), marginLeft: 10 }} />
+        </FlexWidget>
+      </FlexWidget>
+    );
+  }
+  const { uur, tekst } = tussenuurTekst(r);
+  return (
+    <FlexWidget clickAction="OPEN_APP" style={{ width: 'match_parent', paddingBottom: 6 }}>
+      <FlexWidget
+        style={{
+          width: 'match_parent',
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingHorizontal: 10,
+          paddingVertical: 5,
+          borderRadius: 10,
+          borderWidth: 1,
+          borderStyle: 'dashed',
+          borderColor: k(t.line),
+        }}
+      >
+        <TextWidget text={uur} style={{ fontSize: 13, fontWeight: '700', width: 34, textAlign: 'center', color: k(t.sub) }} />
+        <TextWidget text={tekst} style={{ fontSize: 13, color: k(t.sub), marginLeft: 10 }} />
+      </FlexWidget>
+    </FlexWidget>
+  );
+}
+
 function RoosterWidget({ t, inhoud }: { t: Theme; inhoud: Inhoud }) {
   const kop = inhoud.soort === 'dag' ? inhoud.titel : 'Rooster';
   // The lesson that is going on now, or the first one still to come.
@@ -165,9 +202,13 @@ function RoosterWidget({ t, inhoud }: { t: Theme; inhoud: Inhoud }) {
         <TextWidget text={inhoud.tekst} style={{ fontSize: 13, color: k(t.sub), marginTop: 8 }} />
       ) : (
         <ListWidget style={{ height: 'match_parent', width: 'match_parent' }}>
-          {inhoud.lessen.map((l) => (
-            <LesRij key={l.id} t={t} l={l} actief={l.id === actief} />
-          ))}
+          {dagRijen(inhoud.lessen).map((r, i) =>
+            r.soort === 'les' ? (
+              <LesRij key={r.les.id} t={t} l={r.les} actief={r.les.id === actief} />
+            ) : (
+              <GatRij key={`${r.soort}-${i}`} t={t} r={r} />
+            ),
+          )}
         </ListWidget>
       )}
     </FlexWidget>

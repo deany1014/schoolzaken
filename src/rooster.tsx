@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { FlatList, Linking, Modal, PanResponder, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { INFO_LABEL, Les } from './api';
+import { dagRijen, tussenuurTekst } from './dag';
 import { useInsets } from './insets';
 import { DAGEN, datumLang, Leeg, plusDagen, startVanDag, styles, TabProps, Theme, tijd, useLoad } from './ui';
 
@@ -15,30 +16,7 @@ function weekNummer(d: Date) {
   return Math.ceil(((x.getTime() - jan1.getTime()) / 86400000 + 1) / 7);
 }
 
-/** "3-4" → [3, 4], "5" → [5, 5], "" → null */
-function uren(les: Les): [number, number] | null {
-  const m = les.lesuur.match(/^(\d+)(?:-(\d+))?$/);
-  return m ? [Number(m[1]), Number(m[2] ?? m[1])] : null;
-}
-
 const isToets = (les: Les) => les.infoType >= 2 && les.infoType <= 5;
-
-type Rij = { soort: 'les'; les: Les } | { soort: 'tussenuur'; van: number; tot: number };
-
-/** Lessons of one day, with free periods filled in. */
-function dagRijen(lessen: Les[]): Rij[] {
-  const rijen: Rij[] = [];
-  let vorigTot: number | null = null;
-  for (const les of lessen) {
-    const u = les.heleDag ? null : uren(les);
-    if (u && vorigTot !== null && u[0] > vorigTot + 1) {
-      rijen.push({ soort: 'tussenuur', van: vorigTot + 1, tot: u[0] - 1 });
-    }
-    rijen.push({ soort: 'les', les });
-    if (u) vorigTot = Math.max(vorigTot ?? 0, u[1]);
-  }
-  return rijen;
-}
 
 export function RoosterTab({ t, client, handle }: TabProps) {
   const [dag, setDag] = useState(() => {
@@ -147,7 +125,7 @@ export function RoosterTab({ t, client, handle }: TabProps) {
         <Text style={{ color: t.text, fontWeight: '700', fontSize: 16, paddingHorizontal: 16, paddingTop: 10 }}>{datumLang(dag)}</Text>
         <FlatList
           data={week ? rijen : []}
-          keyExtractor={(r, i) => (r.soort === 'les' ? String(r.les.id) : `tu-${r.van}-${i}`)}
+          keyExtractor={(r, i) => (r.soort === 'les' ? String(r.les.id) : `${r.soort}-${i}`)}
           contentContainerStyle={{ padding: 12, paddingTop: 8, gap: 6, paddingBottom: 88 }}
           refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={t.accent} />}
           ListEmptyComponent={
@@ -156,12 +134,17 @@ export function RoosterTab({ t, client, handle }: TabProps) {
           renderItem={({ item }) =>
             item.soort === 'les' ? (
               <LesRij t={t} les={item.les} nu={nu} onPress={() => setOpen(item.les)} />
+            ) : item.soort === 'pauze' ? (
+              // A break is lighter still than a free period: just a line with the length.
+              <View style={[styles.row, { paddingHorizontal: 12, paddingVertical: 1 }]}>
+                <Text style={{ color: t.sub, width: 40, textAlign: 'center', fontSize: 13 }}>☕</Text>
+                <Text style={{ color: t.sub, fontSize: 13 }}>Pauze · {item.minuten} min</Text>
+                <View style={{ flex: 1, height: 1, backgroundColor: t.line, marginLeft: 10 }} />
+              </View>
             ) : (
               <View style={[styles.row, { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderStyle: 'dashed', borderColor: t.line }]}>
-                <Text style={{ color: t.sub, width: 40, textAlign: 'center', fontWeight: '700' }}>
-                  {item.van === item.tot ? item.van : `${item.van}-${item.tot}`}
-                </Text>
-                <Text style={{ color: t.sub }}>{item.van === item.tot ? 'Tussenuur' : 'Tussenuren'}</Text>
+                <Text style={{ color: t.sub, width: 40, textAlign: 'center', fontWeight: '700' }}>{tussenuurTekst(item).uur}</Text>
+                <Text style={{ color: t.sub }}>{tussenuurTekst(item).tekst}</Text>
               </View>
             )
           }
