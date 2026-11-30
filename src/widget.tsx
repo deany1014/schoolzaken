@@ -1,0 +1,221 @@
+/**
+ * Home screen widget with the lessons of today (or the next school day once today is over).
+ *
+ * It reads the offline copy of the schedule (this week and next week), so it works without
+ * Magister. Android asks for an update every 30 minutes; then it also tries to fetch the
+ * schedule live. When the app itself loads the schedule, the widget is refreshed too.
+ */
+import { FlexWidget, ListWidget, registerWidgetTaskHandler, requestWidgetUpdate, TextWidget } from 'react-native-android-widget';
+import type { WidgetTaskHandlerProps } from 'react-native-android-widget';
+import { Les, MagisterClient } from './api';
+import { restoreSession } from './auth';
+import { lees, naOpslaan } from './cache';
+import { log } from './log';
+import { dark, light, Theme } from './ui';
+
+export const WIDGET = 'Rooster';
+
+type Kleur = `#${string}`;
+const k = (c: string) => c as Kleur;
+
+const DAG_NAMEN = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'];
+const MAANDEN = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const dagStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+type Inhoud = { soort: 'leeg'; tekst: string } | { soort: 'dag'; titel: string; lessen: Les[]; bijgewerkt: number; nu: number };
+
+/** Today if a lesson is still to come, otherwise the next day with lessons in the stored weeks. */
+async function bepaalInhoud(): Promise<Inhoud> {
+  const c = await lees<Les[]>('lessen');
+  if (!c) return { soort: 'leeg', tekst: 'Open Schoolzaken om je rooster op te halen' };
+  const nu = new Date();
+  const vandaag = dagStart(nu).getTime();
+  const perDag = new Map<number, Les[]>();
+  for (const l of c.data.filter((x) => !x.heleDag)) {
+    const dag = dagStart(new Date(l.start)).getTime();
+    if (dag < vandaag) continue;
+    if (!perDag.has(dag)) perDag.set(dag, []);
+    perDag.get(dag)!.push(l);
+  }
+  const dagen = [...perDag.keys()].sort((a, b) => a - b);
+  // Today counts only while a lesson is still going or to come.
+  const dag = dagen.find((d) => d > vandaag || perDag.get(d)!.some((l) => new Date(l.einde).getTime() > nu.getTime()));
+  if (dag == null) return { soort: 'leeg', tekst: 'Geen lessen meer in de opgeslagen weken' };
+
+  const d = new Date(dag);
+  const morgen = dagStart(new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() + 1)).getTime();
+  const naam =
+    dag === vandaag
+      ? 'Vandaag'
+      : dag === morgen
+        ? 'Morgen'
+        : DAG_NAMEN[d.getDay()][0].toUpperCase() + DAG_NAMEN[d.getDay()].slice(1);
+  return {
+    soort: 'dag',
+    titel: `${naam} · ${d.getDate()} ${MAANDEN[d.getMonth()]}`,
+    lessen: perDag.get(dag)!.sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime()),
+    bijgewerkt: c.tijd,
+    nu: nu.getTime(),
+  };
+}
+
+function Label({ tekst, kleur, achter }: { tekst: string; kleur: string; achter: string }) {
+  return (
+    <TextWidget
+      text={tekst}
+      style={{
+        fontSize: 11,
+        fontWeight: '700',
+        color: k(kleur),
+        backgroundColor: k(achter),
+        borderRadius: 8,
+        paddingHorizontal: 7,
+        paddingVertical: 3,
+        marginLeft: 6,
+      }}
+    />
+  );
+}
+
+function LesRij({ t, l, actief }: { t: Theme; l: Les; actief: boolean }) {
+  const toets = l.infoType >= 2 && l.infoType <= 5;
+  const sub = [`${hhmm(new Date(l.start))}–${hhmm(new Date(l.einde))}`, l.lokaal].filter(Boolean).join(' · ');
+  return (
+    // List items ignore margins, so the gap between rows comes from this outer padding.
+    <FlexWidget clickAction="OPEN_APP" style={{ width: 'match_parent', paddingBottom: 6 }}>
+      <FlexWidget
+        clickAction="OPEN_APP"
+        style={{
+          width: 'match_parent',
+          flexDirection: 'row',
+          alignItems: 'center',
+          backgroundColor: k(t.card),
+          borderRadius: 12,
+          paddingVertical: 6,
+          paddingHorizontal: 10,
+          borderLeftWidth: 3,
+          borderLeftColor: k(l.vervallen ? t.bad : l.gewijzigd ? t.warn : actief ? t.accent : t.card),
+        }}
+      >
+        <TextWidget
+          text={l.lesuur || '·'}
+          style={{
+            fontSize: 13,
+            fontWeight: '700',
+            color: k(t.text),
+            backgroundColor: k(t.bg),
+            borderRadius: 8,
+            width: 34,
+            paddingVertical: 4,
+            textAlign: 'center',
+          }}
+        />
+        <FlexWidget style={{ flex: 1, flexDirection: 'column', marginLeft: 10 }}>
+          <TextWidget
+            text={l.vak || l.omschrijving}
+            maxLines={1}
+            truncate="END"
+            style={{ fontSize: 14, fontWeight: '700', color: k(l.vervallen ? t.sub : t.text) }}
+          />
+          <TextWidget text={sub} maxLines={1} truncate="END" style={{ fontSize: 12, color: k(t.sub) }} />
+        </FlexWidget>
+        {l.vervallen ? (
+          <Label tekst="Vervalt" kleur={t.bad} achter={t.badBg} />
+        ) : l.gewijzigd ? (
+          <Label tekst="Gewijzigd" kleur={t.warn} achter={t.warnBg} />
+        ) : toets ? (
+          <Label tekst="Toets" kleur={t.bad} achter={t.badBg} />
+        ) : l.infoType > 0 && l.huiswerk ? (
+          <Label tekst="Huiswerk" kleur={t.accent} achter={t.accentBg} />
+        ) : null}
+      </FlexWidget>
+    </FlexWidget>
+  );
+}
+
+function RoosterWidget({ t, inhoud }: { t: Theme; inhoud: Inhoud }) {
+  const kop = inhoud.soort === 'dag' ? inhoud.titel : 'Rooster';
+  // The lesson that is going on now, or the first one still to come.
+  const actief =
+    inhoud.soort === 'dag' ? inhoud.lessen.find((l) => !l.vervallen && new Date(l.einde).getTime() > inhoud.nu)?.id : undefined;
+  return (
+    <FlexWidget
+      clickAction="OPEN_APP"
+      style={{
+        height: 'match_parent',
+        width: 'match_parent',
+        flexDirection: 'column',
+        backgroundColor: k(t.bg),
+        borderRadius: 22,
+        padding: 12,
+      }}
+    >
+      <FlexWidget
+        style={{ width: 'match_parent', flexDirection: 'row', alignItems: 'center', marginBottom: 8, paddingHorizontal: 2 }}
+      >
+        <FlexWidget style={{ flex: 1 }}>
+          <TextWidget text={kop} maxLines={1} style={{ fontSize: 16, fontWeight: '700', color: k(t.text) }} />
+        </FlexWidget>
+        {inhoud.soort === 'dag' && (
+          <TextWidget text={`bijgewerkt ${hhmm(new Date(inhoud.bijgewerkt))}`} style={{ fontSize: 11, color: k(t.sub) }} />
+        )}
+      </FlexWidget>
+      {inhoud.soort === 'leeg' ? (
+        <TextWidget text={inhoud.tekst} style={{ fontSize: 13, color: k(t.sub), marginTop: 8 }} />
+      ) : (
+        <ListWidget style={{ height: 'match_parent', width: 'match_parent' }}>
+          {inhoud.lessen.map((l) => (
+            <LesRij key={l.id} t={t} l={l} actief={l.id === actief} />
+          ))}
+        </ListWidget>
+      )}
+    </FlexWidget>
+  );
+}
+
+async function teken() {
+  const inhoud = await bepaalInhoud();
+  return { light: <RoosterWidget t={light} inhoud={inhoud} />, dark: <RoosterWidget t={dark} inhoud={inhoud} /> };
+}
+
+/** Redraw all placed widgets (no-op when none is placed). */
+export async function werkWidgetBij() {
+  try {
+    await requestWidgetUpdate({ widgetName: WIDGET, renderWidget: teken, widgetNotFound: () => {} });
+  } catch (e: any) {
+    log(`Widget bijwerken mislukt: ${e?.message ?? e}`, true);
+  }
+}
+
+/** Fetch this week and next week live; storing them redraws the widget. Gives up after 20 s. */
+async function haalLive() {
+  const session = await restoreSession();
+  if (!session) return;
+  const client = new MagisterClient(session, () => {});
+  const nu = new Date();
+  const maandag = new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() - ((nu.getDay() + 6) % 7));
+  const zondag = new Date(maandag.getFullYear(), maandag.getMonth(), maandag.getDate() + 13);
+  await Promise.race([
+    client.afspraken(maandag, zondag),
+    new Promise((_, nee) => setTimeout(() => nee(new Error('time-out')), 20_000)),
+  ]);
+}
+
+async function widgetTaskHandler({ widgetAction, renderWidget }: WidgetTaskHandlerProps) {
+  if (widgetAction === 'WIDGET_DELETED') return;
+  renderWidget(await teken());
+  if (widgetAction === 'WIDGET_UPDATE' || widgetAction === 'WIDGET_ADDED') {
+    try {
+      await haalLive();
+      renderWidget(await teken());
+    } catch (e: any) {
+      log(`Widget: rooster ophalen mislukt: ${e?.message ?? e}`);
+    }
+  }
+}
+
+registerWidgetTaskHandler(widgetTaskHandler);
+naOpslaan('lessen', () => {
+  werkWidgetBij();
+});

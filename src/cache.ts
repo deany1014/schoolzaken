@@ -11,6 +11,13 @@ const bestand = (sleutel: string) => new File(map(), `${sleutel.replace(/[^a-z0-
 
 type Opgeslagen<T> = { tijd: number; data: T };
 
+// Others (the widget) can react when something is stored.
+const luisteraars = new Map<string, Set<() => void>>();
+export function naOpslaan(sleutel: string, cb: () => void) {
+  if (!luisteraars.has(sleutel)) luisteraars.set(sleutel, new Set());
+  luisteraars.get(sleutel)!.add(cb);
+}
+
 // Dates become strings in JSON; turn ISO timestamps back into Date.
 const ISO = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
 const reviver = (_k: string, v: unknown) => (typeof v === 'string' && ISO.test(v) ? new Date(v) : v);
@@ -22,6 +29,7 @@ export async function bewaar<T>(sleutel: string, data: T): Promise<void> {
     const f = bestand(sleutel);
     if (!f.exists) f.create();
     await f.write(JSON.stringify({ tijd: Date.now(), data } satisfies Opgeslagen<T>));
+    luisteraars.get(sleutel)?.forEach((cb) => cb());
   } catch (e: any) {
     log(`Cache opslaan mislukt (${sleutel}): ${e?.message ?? e}`, true);
   }

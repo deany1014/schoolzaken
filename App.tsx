@@ -23,6 +23,7 @@ import { Menu, MenuItem } from './src/menu';
 import * as Notifications from 'expo-notifications';
 import { meldingenUit } from './src/meldingen';
 import { wisCache } from './src/cache';
+import { werkWidgetBij } from './src/widget';
 import {
   DAGEN,
   dark,
@@ -64,6 +65,7 @@ function Root({ t }: { t: Theme }) {
     await meldingenUit().catch(() => {});
     wisCache();
     await logout();
+    werkWidgetBij();
     setSession(null);
   }, []);
 

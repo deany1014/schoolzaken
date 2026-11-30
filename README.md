@@ -8,6 +8,7 @@ Een kleine, snelle app voor je **rooster**, **huiswerk**, **cijfers** en **afwez
 - **Cijfercalculator** per vak: wat moet je halen voor een bepaald gemiddelde, en een grafiek waarover je sleept om te zien wat elk cijfer met je gemiddelde doet
 - **Afwezigheid**: te laat, ziek, absent, geoorloofd of niet
 - **Meldingen** als een les vervalt of verandert, of als er een nieuw cijfer is (zelf aan te zetten, cijfer in de melding tonen is optioneel)
+- **Widget** voor je startscherm met de lessen van vandaag (of de volgende schooldag), tik erop om de app te openen
 - **Werkt ook als Magister plat ligt**: je rooster (deze en volgende week), cijfers en afwezigheid blijven zichtbaar
 - **Instellingen**: app-versie, een check of er een nieuwe versie is, en logs (zonder cijfers of namen) om problemen te melden
 De app is alleen-lezen: hij verandert nooit iets in Magister.
