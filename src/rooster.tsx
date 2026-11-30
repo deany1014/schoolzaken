@@ -1,7 +1,12 @@
-import { useMemo, useState } from 'react';
-import { FlatList, Linking, Modal, PanResponder, Pressable, RefreshControl, ScrollView, View } from 'react-native';
-import { infoLabel, Les } from './api';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator, Alert, Animated, Easing, FlatList, Linking, Modal, PanResponder, Pressable, RefreshControl, ScrollView,
+  useWindowDimensions, View,
+} from 'react-native';
+import { AfspraakFormulier, PlusKnop } from './afspraak';
+import { infoLabel, Les, MagisterClient } from './api';
 import { dagRijen, tussenuurTekst, uitvalTekst } from './dag';
+import { log } from './log';
 import { useInsets } from './insets';
 import { L, locale } from './taal';
 import { useVertaling } from './vertaal';
@@ -17,6 +22,12 @@ function weekNummer(d: Date) {
   const jan1 = new Date(Date.UTC(x.getUTCFullYear(), 0, 1));
   return Math.ceil(((x.getTime() - jan1.getTime()) / 86400000 + 1) / 7);
 }
+
+/** True while a day-change animation runs (one Rooster screen at a time, so module level is fine). */
+let schuifBezig = false;
+const zetSchuifBezig = (v: boolean) => {
+  schuifBezig = v;
+};
 
 const isToets = (les: Les) => les.infoType >= 2 && les.infoType <= 5;
 
@@ -51,26 +62,80 @@ export function RoosterTab({ t, client, handle }: TabProps) {
   const lessen = (week ?? []).filter((l) => zelfdeDag(l.start, dag));
   const rijen = dagRijen(lessen);
 
-  const naarDag = (n: number) => {
-    let d = plusDagen(dag, n);
-    while (d.getDay() === 0 || d.getDay() === 6) d = plusDagen(d, n > 0 ? 1 : -1);
-    setDag(d);
-  };
-  const naarWeek = (n: number) => setDag(plusDagen(dag, 7 * n));
+  // Once the school day is over, open on the next school day straight away (like the widget).
+  const [gesprongen, setGesprongen] = useState(false);
+  if (!gesprongen && week) {
+    setGesprongen(true);
+    const nogTeGaan = week.some(
+      (l) => zelfdeDag(l.start, dag) && !l.vervallen && !l.eigen && !l.heleDag && l.einde.getTime() > nu,
+    );
+    if (zelfdeDag(dag, vandaag) && !nogTeGaan) setDag(volgendeSchooldag(dag, 1));
+  }
 
-  // Swipe sideways: on the week bar = other week, on the lessons = other day.
-  const veeg = (actie: (n: number) => void) =>
-    PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 25 && Math.abs(g.dx) > 2 * Math.abs(g.dy),
-      onPanResponderRelease: (_, g) => {
-        if (g.dx < -50) actie(1);
-        else if (g.dx > 50) actie(-1);
-      },
+  // ---- sliding between days ----
+  const { width: breedte } = useWindowDimensions();
+  const [schuif] = useState(() => new Animated.Value(0));
+
+  /** Go to another day; the list slides out to one side and the new day slides in from the other. */
+  const gaNaar = (nieuw: Date, richting: number, vanaf = 0) => {
+    if (zelfdeDag(nieuw, dag) || schuifBezig) return;
+    if (!richting) return setDag(nieuw);
+    zetSchuifBezig(true);
+    Animated.timing(schuif, {
+      toValue: -richting * breedte,
+      duration: Math.max(90, 180 * (1 - Math.abs(vanaf) / breedte)),
+      easing: Easing.in(Easing.quad),
+      useNativeDriver: true,
+    }).start(() => {
+      setDag(nieuw);
+      schuif.setValue(richting * breedte * 0.6);
+      Animated.timing(schuif, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(() => {
+        zetSchuifBezig(false);
+      });
     });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const weekVeeg = useMemo(() => veeg(naarWeek), [dag]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const dagVeeg = useMemo(() => veeg(naarDag), [dag]);
+  };
+  const naarDag = (n: number, vanaf = 0) => gaNaar(volgendeSchooldag(dag, n), n, vanaf);
+  const naarWeek = (n: number) => gaNaar(plusDagen(dag, 7 * n), n);
+  const naarDatum = (d: Date) => gaNaar(d, Math.sign(d.getTime() - dag.getTime()));
+
+  const terug = () => Animated.spring(schuif, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
+  // Lessons follow your finger; let go past a quarter of the screen (or flick) to change day.
+  const dagVeeg = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, g) =>
+          !schuifBezig && Math.abs(g.dx) > 12 && Math.abs(g.dx) > 2 * Math.abs(g.dy),
+        onPanResponderMove: (_, g) => schuif.setValue(g.dx),
+        onPanResponderRelease: (_, g) => {
+          const ver = Math.abs(g.dx) > breedte * 0.25 || Math.abs(g.vx) > 0.5;
+          if (ver && g.dx < 0) naarDag(1, g.dx);
+          else if (ver && g.dx > 0) naarDag(-1, g.dx);
+          else terug();
+        },
+        onPanResponderTerminate: terug,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dag, breedte],
+  );
+  const weekVeeg = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 25 && Math.abs(g.dx) > 2 * Math.abs(g.dy),
+        onPanResponderRelease: (_, g) => {
+          if (g.dx < -50) naarWeek(1);
+          else if (g.dx > 50) naarWeek(-1);
+        },
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dag, breedte],
+  );
+
+  // ---- own appointments ----
+  const [nieuw, setNieuw] = useState(false);
+  const [magMaken, setMagMaken] = useState(false);
+  useEffect(() => {
+    client.magAfsprakenMaken().then(setMagMaken);
+  }, [client]);
 
   const dagen = [0, 1, 2, 3, 4].map((i) => plusDagen(maandag, i));
   const titel = `${L('Week', 'Week')} ${weekNummer(maandag)} · ${maandag.toLocaleDateString(locale(), { month: 'long' })}`;
@@ -82,7 +147,7 @@ export function RoosterTab({ t, client, handle }: TabProps) {
         <View style={[styles.row, { justifyContent: 'space-between', paddingHorizontal: 4, marginBottom: 6 }]}>
           <Text style={{ color: t.sub, fontWeight: '600' }}>{titel}</Text>
           {!zelfdeDag(dag, vandaag) && (
-            <Pressable onPress={() => setDag(vandaag.getDay() % 6 === 0 ? maandagVan(plusDagen(vandaag, 2)) : vandaag)} hitSlop={10}>
+            <Pressable onPress={() => naarDatum(vandaag.getDay() % 6 === 0 ? maandagVan(plusDagen(vandaag, 2)) : vandaag)} hitSlop={10}>
               <Text style={{ color: t.accent, fontWeight: '700' }}>{L('Vandaag', 'Today')}</Text>
             </Pressable>
           )}
@@ -99,7 +164,7 @@ export function RoosterTab({ t, client, handle }: TabProps) {
             const wijziging = vanDag.some((l) => l.gewijzigd);
             const toets = vanDag.some(isToets);
             return (
-              <Pressable key={d.getTime()} onPress={() => setDag(d)} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
+              <Pressable key={d.getTime()} onPress={() => naarDatum(d)} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
                 <Text style={{ color: isVandaag ? t.accent : t.sub, fontSize: 13, fontWeight: isVandaag ? '800' : '600' }}>
                   {dagKort(d.getDay())}
                 </Text>
@@ -128,7 +193,16 @@ export function RoosterTab({ t, client, handle }: TabProps) {
         </View>
       </View>
 
-      <View {...dagVeeg.panHandlers} style={[styles.flex, { borderTopWidth: 1, borderColor: t.line }]}>
+      <View {...dagVeeg.panHandlers} style={[styles.flex, { borderTopWidth: 1, borderColor: t.line, overflow: 'hidden' }]}>
+        <Animated.View
+          style={[
+            styles.flex,
+            {
+              transform: [{ translateX: schuif }],
+              opacity: schuif.interpolate({ inputRange: [-breedte, 0, breedte], outputRange: [0.3, 1, 0.3], extrapolate: 'clamp' }),
+            },
+          ]}
+        >
         <Text style={{ color: t.text, fontWeight: '700', fontSize: 16, paddingHorizontal: 16, paddingTop: 10 }}>{datumLang(dag)}</Text>
         <FlatList
           data={week ? rijen : []}
@@ -175,11 +249,43 @@ export function RoosterTab({ t, client, handle }: TabProps) {
             )
           }
         />
+        </Animated.View>
       </View>
 
-      <LesDetail t={t} les={open} onClose={() => setOpen(null)} />
+      {magMaken && <PlusKnop t={t} onPress={() => setNieuw(true)} />}
+      <AfspraakFormulier
+        t={t}
+        client={client}
+        dag={dag}
+        open={nieuw}
+        onClose={() => setNieuw(false)}
+        onGemaakt={(start) => {
+          setNieuw(false);
+          // Fetch again (also when the day is in this week), then show the appointment's day.
+          load();
+          const doel = startVanDag(start);
+          if (!zelfdeDag(doel, dag)) gaNaar(doel, Math.sign(doel.getTime() - dag.getTime()));
+        }}
+      />
+      <LesDetail
+        t={t}
+        client={client}
+        les={open}
+        onClose={() => setOpen(null)}
+        onVerwijderd={() => {
+          setOpen(null);
+          load();
+        }}
+      />
     </View>
   );
+}
+
+/** n school days further (n = 1 or -1), skipping the weekend. */
+function volgendeSchooldag(d: Date, n: number) {
+  let x = plusDagen(d, n);
+  while (x.getDay() === 0 || x.getDay() === 6) x = plusDagen(x, n > 0 ? 1 : -1);
+  return x;
 }
 
 /** "Bijgewerkt om 08:12", or with the day when it's from an earlier day (offline copy). */
@@ -191,7 +297,7 @@ function bijgewerktTekst(tijdstip: number) {
 
 function LesRij({ t, les, nu, onPress }: { t: Theme; les: Les; nu: number; onPress: () => void }) {
   const bezig = !les.vervallen && les.start.getTime() <= nu && nu < les.einde.getTime();
-  const balk = les.vervallen ? t.bad : les.gewijzigd ? t.warn : bezig ? t.accent : 'transparent';
+  const balk = les.vervallen ? t.bad : les.gewijzigd ? t.warn : bezig ? t.accent : les.eigen ? t.good : 'transparent';
   const heeftInfo = les.infoType > 0 && !!les.huiswerk;
   return (
     <Pressable
@@ -222,6 +328,7 @@ function LesRij({ t, les, nu, onPress }: { t: Theme; les: Les; nu: number; onPre
         </Text>
       </View>
       <View style={{ alignItems: 'flex-end', gap: 4 }}>
+        {les.eigen && <Label t={t} tekst={L('Eigen', 'Own')} kleur={t.good} bg={t.goodBg} />}
         {(les.vervallen || les.gewijzigd) && (
           <Label t={t} tekst={les.vervallen ? L('Vervalt', 'Cancelled') : L('Gewijzigd', 'Changed')} kleur={les.vervallen ? t.bad : t.warn} bg={les.vervallen ? t.badBg : t.warnBg} />
         )}
@@ -247,8 +354,41 @@ function Label({ tekst, kleur, bg }: { t: Theme; tekst: string; kleur: string; b
 }
 
 /** Sheet from the bottom with everything about one lesson, including the homework. */
-function LesDetail({ t, les, onClose }: { t: Theme; les: Les | null; onClose: () => void }) {
+function LesDetail({
+  t, client, les, onClose, onVerwijderd,
+}: { t: Theme; client: MagisterClient; les: Les | null; onClose: () => void; onVerwijderd: () => void }) {
   const { bottom } = useInsets();
+  const [verwijderen, setVerwijderen] = useState<'nee' | 'bezig' | string>('nee');
+  // A different lesson opened: forget the state of the delete button.
+  const [voor, setVoor] = useState(les);
+  if (voor !== les) {
+    setVoor(les);
+    setVerwijderen('nee');
+  }
+
+  const vraagVerwijderen = (a: Les) =>
+    Alert.alert(
+      L('Afspraak verwijderen?', 'Delete appointment?'),
+      L('De afspraak wordt ook uit Magister verwijderd.', 'The appointment is also removed from Magister.'),
+      [
+        { text: L('Annuleren', 'Cancel'), style: 'cancel' },
+        {
+          text: L('Verwijderen', 'Delete'),
+          style: 'destructive',
+          onPress: async () => {
+            setVerwijderen('bezig');
+            try {
+              await client.verwijderAfspraak(a.id);
+              onVerwijderd();
+            } catch (e: any) {
+              log(`Afspraak verwijderen mislukt: ${e?.message ?? e}`, true);
+              setVerwijderen(e?.message ?? L('De afspraak is niet verwijderd.', "The appointment wasn't deleted."));
+            }
+          },
+        },
+      ],
+    );
+
   return (
     <Modal visible={!!les} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <Pressable style={{ flex: 1, backgroundColor: '#0008' }} onPress={onClose} />
@@ -265,7 +405,7 @@ function LesDetail({ t, les, onClose }: { t: Theme; les: Les | null; onClose: ()
           </View>
           <View style={{ marginTop: 10, gap: 6 }}>
             <Regel t={t} label={L('Wanneer', 'When')} waarde={`${datumLang(les.start)}, ${les.heleDag ? L('hele dag', 'all day') : `${tijd(les.start)} – ${tijd(les.einde)}`}${les.lesuur ? L(` (${les.lesuur}e uur)`, ` (period ${les.lesuur})`) : ''}`} />
-            {!!les.lokaal && <Regel t={t} label={L('Lokaal', 'Room')} waarde={les.lokaal} />}
+            {!!les.lokaal && <Regel t={t} label={les.eigen ? L('Locatie', 'Location') : L('Lokaal', 'Room')} waarde={les.lokaal} />}
             {!!les.docent && <Regel t={t} label={L('Docent', 'Teacher')} waarde={les.docent} />}
             {!!les.omschrijving && les.omschrijving !== les.vak && <Regel t={t} label={L('In Magister', 'In Magister')} waarde={les.omschrijving} />}
           </View>
@@ -279,8 +419,35 @@ function LesDetail({ t, les, onClose }: { t: Theme; les: Les | null; onClose: ()
               />
               <HuiswerkTekst t={t} tekst={les.huiswerk} />
             </View>
+          ) : les.eigen ? (
+            !!les.huiswerk && (
+              <View style={[styles.hw, { borderTopColor: t.line, marginTop: 14, flexShrink: 1 }]}>
+                <ScrollView style={{ flexShrink: 1 }}>
+                  <TekstMetLinks t={t} tekst={les.huiswerk} />
+                </ScrollView>
+              </View>
+            )
           ) : (
             <Text style={{ color: t.sub, marginTop: 14 }}>{L('Geen huiswerk voor deze les.', 'No homework for this lesson.')}</Text>
+          )}
+          {les.eigen && (
+            <View style={{ marginTop: 16, gap: 6 }}>
+              <Pressable
+                onPress={() => vraagVerwijderen(les)}
+                disabled={verwijderen === 'bezig'}
+                style={({ pressed }) => [
+                  styles.row,
+                  { justifyContent: 'center', paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: t.bad, opacity: pressed ? 0.7 : 1 },
+                ]}
+              >
+                {verwijderen === 'bezig' ? (
+                  <ActivityIndicator color={t.bad} />
+                ) : (
+                  <Text style={{ color: t.bad, fontWeight: '700' }}>{L('Afspraak verwijderen', 'Delete appointment')}</Text>
+                )}
+              </Pressable>
+              {verwijderen !== 'nee' && verwijderen !== 'bezig' && <Text style={{ color: t.bad }}>{verwijderen}</Text>}
+            </View>
           )}
         </View>
       )}

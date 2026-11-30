@@ -60,6 +60,7 @@
       ],
       "expo-background-task",
       "./plugins/pinning",
+      "@react-native-community/datetimepicker",
       [
         "expo-build-properties",
         {

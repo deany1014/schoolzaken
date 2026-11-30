@@ -27,7 +27,21 @@ const ms = (d: Date) => new Date(d).getTime();
  * tussenuur that mentions the cancelled lesson. Cancelled lessons at the start or end of the day
  * stay normal rows (you start later or go home earlier).
  */
-export function dagRijen(lessen: Les[]): Rij[] {
+export function dagRijen(alles: Les[]): Rij[] {
+  // Your own appointments don't make breaks or free periods; they're slotted in by time afterwards.
+  const eigen = alles.filter((l) => l.eigen);
+  const rijen = lesRijen(alles.filter((l) => !l.eigen));
+  for (const a of eigen.sort((x, y) => ms(x.start) - ms(y.start))) {
+    let i = rijen.findIndex((r) => r.soort === 'les' && !r.les.heleDag && ms(r.les.start) > ms(a.start));
+    if (i < 0) i = rijen.length;
+    // Before the break/free period that leads up to that lesson, not between it and the lesson.
+    while (i > 0 && rijen[i - 1].soort !== 'les') i--;
+    rijen.splice(a.heleDag ? 0 : i, 0, { soort: 'les', les: a });
+  }
+  return rijen;
+}
+
+function lesRijen(lessen: Les[]): Rij[] {
   const doorgaand = lessen.filter((l) => !l.heleDag && !l.vervallen);
   const eersteStart = doorgaand.length ? Math.min(...doorgaand.map((l) => ms(l.start))) : 0;
   const laatsteEinde = doorgaand.length ? Math.max(...doorgaand.map((l) => ms(l.einde))) : 0;

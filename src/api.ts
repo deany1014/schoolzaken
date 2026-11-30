@@ -1,6 +1,6 @@
 /**
- * Alleen-lezen toegang tot de Magister API van je school.
- * Deze app schrijft nooit iets naar Magister.
+ * Toegang tot de Magister API van je school. Alles is alleen-lezen, op één ding na: je eigen
+ * (persoonlijke) afspraken toevoegen en verwijderen, net als in de officiële app.
  */
 import { ensureFresh, Session, TokenGeweigerd } from './auth';
 import { bewaar, lees } from './cache';
@@ -24,7 +24,21 @@ export type Les = {
   infoType: number; // 0 geen, 1 huiswerk, 2 proefwerk, 3 tentamen, 4 SO, 5 MO, 6 info
   huiswerk: string; // platte tekst, uit Inhoud (HTML)
   afgerond: boolean;
+  /** Your own (personal) appointment, made in Magister or in this app; you can delete it. */
+  eigen?: boolean;
 };
+
+/** A new personal appointment, as filled in on the form. */
+export type NieuweAfspraak = {
+  titel: string;
+  start: Date;
+  einde: Date;
+  heleDag: boolean;
+  locatie: string;
+  beschrijving: string;
+};
+
+const htmlEscape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export type Cijfer = {
   kolomId: number;
@@ -110,7 +124,15 @@ export class MagisterClient {
     return (await lees<{ id: number; roepnaam: string }>('account'))?.data.roepnaam ?? '';
   }
 
-  private async get<T>(path: string): Promise<T> {
+  private get<T>(path: string): Promise<T> {
+    return this.verzoek<T>('GET', path);
+  }
+
+  /**
+   * One request to Magister. Only GET is used for reading; POST/DELETE only for your own
+   * appointments. The log gets the method, path (ids masked) and status, never the body.
+   */
+  private async verzoek<T>(methode: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
     const naam = maskeer(path.split('?')[0]);
     try {
       this.session = await ensureFresh(this.session);
@@ -124,16 +146,24 @@ export class MagisterClient {
     let res: Response;
     try {
       res = await fetch(`https://${this.session.schoolHost}/api/${path}`, {
-        headers: { Authorization: `Bearer ${this.session.accessToken}`, Accept: 'application/json' },
+        method: methode,
+        headers: {
+          Authorization: `Bearer ${this.session.accessToken}`,
+          Accept: 'application/json',
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
       });
     } catch (e: any) {
-      log(`GET ${naam} → netwerkfout: ${e?.message ?? e}`, true);
+      log(`${methode} ${naam} → netwerkfout: ${e?.message ?? e}`, true);
       throw new Error(L('Geen verbinding met Magister', 'No connection to Magister'));
     }
     const ms = Date.now() - t0;
     if (!res.ok) {
-      log(`GET ${naam} → ${res.status} (${ms} ms)`, true);
+      log(`${methode} ${naam} → ${res.status} (${ms} ms)`, true);
       if (res.status === 401) throw new SessionExpired(L('Je sessie is verlopen, log opnieuw in', 'Your session has expired, please log in again'));
+      if (res.status === 403)
+        throw new Error(L('Magister staat dit niet toe voor jouw account.', "Magister doesn't allow this for your account."));
       if (res.status >= 500)
         throw new Error(
           L(
@@ -143,18 +173,86 @@ export class MagisterClient {
         );
       throw new Error(L(`Magister gaf fout ${res.status} op ${naam}`, `Magister returned error ${res.status} for ${naam}`));
     }
+    if (methode !== 'GET') {
+      log(`${methode} ${naam} → ${res.status} (${ms} ms)`);
+      const tekst = await res.text();
+      return (tekst ? JSON.parse(tekst) : null) as T;
+    }
     const data = await res.json();
     log(`GET ${naam} → ${res.status} (${ms} ms) ${vorm(data)}`);
     return data;
   }
 
   async naam(): Promise<string> {
+    const acc = await this.account();
+    return acc.roepnaam;
+  }
+
+  /** Person id, first name and whether you may make appointments (null = Magister doesn't say). */
+  private async account() {
     const acc = await this.metCache('account', async () => {
       const a = await this.get<any>('account');
-      return { id: (a?.Persoon?.Id ?? null) as number | null, roepnaam: (a?.Persoon?.Roepnaam ?? '') as string };
+      const groepen: any[] = a?.Groep ?? a?.Groepen ?? [];
+      const privileges: any[] = groepen.flatMap((g) => g?.Privileges ?? []);
+      const afspraken = privileges.find((p) => String(p?.Naam ?? '').toLowerCase() === 'afspraken');
+      return {
+        id: (a?.Persoon?.Id ?? null) as number | null,
+        roepnaam: (a?.Persoon?.Roepnaam ?? '') as string,
+        afspraakMaken: privileges.length
+          ? ((afspraken?.AccessType ?? []) as string[]).some((t) => String(t).toLowerCase() === 'create')
+          : null,
+      };
     });
     this.persoonId = acc.id;
-    return acc.roepnaam;
+    return acc;
+  }
+
+  /** Whether the + button for your own appointments should show. Unknown counts as yes. */
+  async magAfsprakenMaken(): Promise<boolean> {
+    try {
+      return (await this.account()).afspraakMaken !== false;
+    } catch {
+      return true;
+    }
+  }
+
+  /** Add a personal appointment, the way the official Magister app does it. */
+  async maakAfspraak(a: NieuweAfspraak): Promise<void> {
+    const id = await this.pid();
+    const begin = a.heleDag ? new Date(a.start.getFullYear(), a.start.getMonth(), a.start.getDate()) : a.start;
+    const einde = a.heleDag ? new Date(a.einde.getFullYear(), a.einde.getMonth(), a.einde.getDate() + 1) : a.einde;
+    const inhoud = a.beschrijving.trim()
+      ? `<p>${htmlEscape(a.beschrijving.trim()).replace(/\r?\n/g, '<br>')}</p>`
+      : null;
+    await this.verzoek('POST', `personen/${id}/afspraken`, {
+      Id: -1,
+      Start: begin.toISOString(),
+      Einde: einde.toISOString(),
+      DuurtHeleDag: a.heleDag,
+      Omschrijving: a.titel.trim(),
+      Lokatie: a.locatie.trim(),
+      Inhoud: inhoud,
+      // Persoonlijk, handmatig geroosterd, geen huiswerk, weergave "vrij": as in the official app.
+      Type: 1,
+      Status: 2,
+      InfoType: 0,
+      WeergaveType: 1,
+      Subtype: 0,
+      HeeftBijlagen: false,
+      Aantekening: null,
+      Afgerond: false,
+      Vakken: [],
+      Docenten: [],
+      Bijlagen: [],
+      OpdrachtId: 0,
+      IsOnlineDeelname: false,
+    });
+  }
+
+  /** Delete one of your own appointments. */
+  async verwijderAfspraak(afspraakId: number): Promise<void> {
+    const id = await this.pid();
+    await this.verzoek('DELETE', `personen/${id}/afspraken/${afspraakId}`);
   }
 
   private async pid(): Promise<number> {
@@ -220,6 +318,8 @@ export class MagisterClient {
           infoType: a.InfoType ?? 0,
           huiswerk: htmlNaarTekst(a.Inhoud ?? ''),
           afgerond: !!a.Afgerond,
+          // Type 1 = Persoonlijk
+          eigen: a.Type === 1,
         };
       })
       .sort((a, b) => a.start.getTime() - b.start.getTime());
