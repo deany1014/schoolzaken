@@ -59,6 +59,7 @@
         }
       ],
       "expo-background-task",
+      "./plugins/pinning",
       [
         "expo-build-properties",
         {

@@ -11,7 +11,8 @@ const regels: LogRegel[] = [];
 export function log(tekst: string, fout = false) {
   regels.push({ tijd: new Date(), fout, tekst });
   if (regels.length > MAX) regels.splice(0, regels.length - MAX);
-  console.log(`[Schoolzaken] ${fout ? 'FOUT ' : ''}${tekst}`);
+  // Only in development: release builds write nothing to logcat.
+  if (__DEV__) console.log(`[Schoolzaken]${fout ? 'FOUT ' : ''}${tekst}`);
 }
 
 export const logs = () => [...regels];

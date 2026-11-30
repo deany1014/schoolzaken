@@ -3,6 +3,7 @@ import { FlatList, Linking, Modal, PanResponder, Pressable, RefreshControl, Scro
 import { INFO_LABEL, Les } from './api';
 import { dagRijen, tussenuurTekst, uitvalTekst } from './dag';
 import { useInsets } from './insets';
+import { useVertaling } from './vertaal';
 import { DAGEN, datumLang, Leeg, plusDagen, startVanDag, styles, TabProps, Text, Theme, tijd, useLoad } from './ui';
 
 const maandagVan = (d: Date) => plusDagen(startVanDag(d), -((d.getDay() + 6) % 7));
@@ -275,9 +276,7 @@ function LesDetail({ t, les, onClose }: { t: Theme; les: Les | null; onClose: ()
                 kleur={isToets(les) ? t.bad : t.accent}
                 bg={isToets(les) ? t.badBg : t.accentBg}
               />
-              <ScrollView style={{ marginTop: 8 }}>
-                <TekstMetLinks t={t} tekst={les.huiswerk} />
-              </ScrollView>
+              <HuiswerkTekst t={t} tekst={les.huiswerk} />
             </View>
           ) : (
             <Text style={{ color: t.sub, marginTop: 14 }}>Geen huiswerk voor deze les.</Text>
@@ -294,6 +293,19 @@ function Regel({ t, label, waarde }: { t: Theme; label: string; waarde: string }
       <Text style={{ color: t.sub, width: 92 }}>{label}</Text>
       <Text style={{ color: t.text, flex: 1, fontWeight: '600' }}>{waarde}</Text>
     </View>
+  );
+}
+
+/** The homework in the lesson sheet, with a button to translate it. */
+function HuiswerkTekst({ t, tekst }: { t: Theme; tekst: string }) {
+  const vertaling = useVertaling(t, tekst);
+  return (
+    <>
+      <ScrollView style={{ marginTop: 8, flexShrink: 1 }}>
+        <TekstMetLinks t={t} tekst={vertaling.tekst} />
+      </ScrollView>
+      {vertaling.knop && <View style={{ marginTop: 10 }}>{vertaling.knop}</View>}
+    </>
   );
 }
 

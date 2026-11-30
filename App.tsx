@@ -26,6 +26,7 @@ import * as Notifications from 'expo-notifications';
 import { meldingenUit } from './src/meldingen';
 import { wisCache } from './src/cache';
 import { werkWidgetBij } from './src/widget';
+import { useVertaling } from './src/vertaal';
 import {
   DAGEN,
   datumLang,
@@ -284,6 +285,17 @@ function opgeslagenOp(ms: number): string {
 }
 
 // ---------- huiswerk ----------
+/** Homework text on a card: collapsible, with a button to translate it. */
+function HuiswerkTekst({ t, tekst }: { t: Theme; tekst: string }) {
+  const vertaling = useVertaling(t, tekst);
+  return (
+    <>
+      <Inklapbaar t={t} text={vertaling.tekst} regels={6} />
+      {vertaling.knop && <View style={{ marginTop: 6 }}>{vertaling.knop}</View>}
+    </>
+  );
+}
+
 function HuiswerkTab({ t, client, handle }: TabProps) {
   const { data, loading, error, load } = useLoad(
     async () => {
@@ -340,7 +352,7 @@ function HuiswerkTab({ t, client, handle }: TabProps) {
               <Text style={{ color: t.sub, marginTop: 2, marginBottom: 6 }}>
                 {DAGEN[item.start.getDay()]} · {item.lesuur ? `${item.lesuur}e uur` : tijd(item.start)}
               </Text>
-              <Inklapbaar t={t} text={item.huiswerk} regels={6} />
+              <HuiswerkTekst t={t} tekst={item.huiswerk} />
             </View>
           </View>
         );

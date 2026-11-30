@@ -6,6 +6,7 @@ import { log, logs, logsAlsTekst, wisLogs } from './log';
 import { controleer, laatsteControle, leesInstellingen, MeldInstellingen, testMelding, vraagToestemming, zetInstellingen } from './meldingen';
 import { THEMAS, themaVoor, useThema, zetThema } from './thema';
 import { styles, Text, Theme } from './ui';
+import { kanVertalen, TaalKiezer } from './vertaal';
 import { werkWidgetBij } from './widget';
 
 const REPO = 'https://github.com/deany1014/schoolzaken';
@@ -94,6 +95,18 @@ export function Instellingen({
       <Text style={[styles.sectie, { color: t.sub }]}>Thema</Text>
       <ThemaKiezer t={t} />
 
+      {kanVertalen && (
+        <>
+          <Text style={[styles.sectie, { color: t.sub }]}>Vertalen</Text>
+          <View style={[styles.card, { backgroundColor: t.card, borderColor: t.line, gap: 10 }]}>
+            <Text style={{ color: t.sub, lineHeight: 20 }}>
+              Naar welke taal de knop bij huiswerk en lesinfo vertaalt.
+            </Text>
+            <TaalKiezer t={t} />
+          </View>
+        </>
+      )}
+
       <Text style={[styles.sectie, { color: t.sub }]}>Meldingen</Text>
       <MeldingenKaart t={t} />
 
@@ -108,7 +121,8 @@ export function Instellingen({
           Je logt in op de echte inlogpagina van Magister; deze app ziet je wachtwoord nooit. Alleen een inlogtoken wordt versleuteld
           op je telefoon bewaard. Zodat de app ook werkt als Magister plat ligt, staat er een kopie van je rooster (deze en
           volgende week), cijfers en afwezigheid in de afgeschermde opslag van de app; bij uitloggen wordt die gewist. De app praat rechtstreeks met {schoolHost}, zonder server ertussen, en kan in Magister alleen
-          lezen, niets wijzigen. Voor de updatecheck wordt alleen het nieuwste versienummer bij GitHub opgevraagd.
+          lezen, niets wijzigen. Voor de updatecheck wordt alleen het nieuwste versienummer bij GitHub opgevraagd. Tik je op
+          Vertaal, dan gaat alleen die huiswerktekst naar Google Translate; verder niets over jou.
         </Text>
       </View>
     </ScrollView>

@@ -52,6 +52,8 @@ jobs:
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          # Baked into the JS bundle; only works for this app's package + certificate.
+          EXPO_PUBLIC_TRANSLATE_KEY: ${{ secrets.EXPO_PUBLIC_TRANSLATE_KEY }}
         run: |
           ./gradlew assembleRelease --no-daemon \
             -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
