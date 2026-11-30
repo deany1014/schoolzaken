@@ -19,6 +19,7 @@
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
+import { L } from './taal';
 
 const AUTHORIZE_URL = 'https://accounts.magister.net/connect/authorize';
 const TOKEN_URL = 'https://accounts.magister.net/connect/token';
@@ -97,11 +98,11 @@ async function tokenRequest(body: Record<string, string>) {
         .join('&'),
     });
   } catch {
-    throw new Error('Geen verbinding met Magister');
+    throw new Error(L('Geen verbinding met Magister', 'No connection to Magister'));
   }
   const json = await res.json().catch(() => ({}));
   if (!res.ok || !json.access_token) {
-    const tekst = json.error_description || json.error || `Token-aanvraag mislukt (${res.status})`;
+    const tekst = json.error_description || json.error || L(`Token-aanvraag mislukt (${res.status})`, `Token request failed (${res.status})`);
     // 400/401 (invalid_grant e.d.) = token is dead. 5xx or anything else = Magister is having a moment.
     if (res.status === 400 || res.status === 401) throw new TokenGeweigerd(tekst);
     throw new Error(tekst);
@@ -145,12 +146,12 @@ export async function login(schoolHost: string): Promise<Session> {
       .join('&');
 
   const result = await WebBrowser.openAuthSessionAsync(url, REDIRECT_URI);
-  if (result.type !== 'success') throw new Error('Inloggen geannuleerd');
+  if (result.type !== 'success') throw new Error(L('Inloggen geannuleerd', 'Login cancelled'));
 
   const params = parseRedirect(result.url);
   if (params.error) throw new Error(params.error_description || params.error);
-  if (params.state !== state) throw new Error('Ongeldige state (mogelijk onderschept), probeer opnieuw');
-  if (!params.code) throw new Error('Geen code ontvangen van Magister');
+  if (params.state !== state) throw new Error(L('Ongeldige state (mogelijk onderschept), probeer opnieuw', 'Invalid state (possibly intercepted), please try again'));
+  if (!params.code) throw new Error(L('Geen code ontvangen van Magister', 'No code received from Magister'));
 
   const tok = await tokenRequest({
     grant_type: 'authorization_code',
@@ -159,7 +160,7 @@ export async function login(schoolHost: string): Promise<Session> {
     client_id: CLIENT_ID,
     code_verifier: verifier,
   });
-  if (!tok.refresh_token) throw new Error('Magister gaf geen refresh token terug');
+  if (!tok.refresh_token) throw new Error(L('Magister gaf geen refresh token terug', 'Magister returned no refresh token'));
 
   const session: Session = {
     schoolHost,

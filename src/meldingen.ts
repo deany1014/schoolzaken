@@ -14,6 +14,7 @@ import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
 import { Les, MagisterClient } from './api';
 import { restoreSession } from './auth';
+import { herlaadTaal, L, locale } from './taal';
 
 export const TAAK = 'schoolzaken-controle';
 const KEY_INSTELLINGEN = 'meldingen.instellingen';
@@ -53,12 +54,12 @@ let kanalenKlaar = false;
 async function kanalen() {
   if (kanalenKlaar || Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync('rooster', {
-    name: 'Roosterwijzigingen',
-    description: 'Als een les vervalt of verandert',
+    name: L('Roosterwijzigingen', 'Schedule changes'),
+    description: L('Als een les vervalt of verandert', 'When a lesson is cancelled or changed'),
     importance: AndroidImportance.HIGH,
   });
   await Notifications.setNotificationChannelAsync('cijfers', {
-    name: 'Nieuwe cijfers',
+    name: L('Nieuwe cijfers', 'New grades'),
     importance: AndroidImportance.HIGH,
   });
   kanalenKlaar = true;
@@ -95,35 +96,37 @@ Notifications.setNotificationHandler({
 const dagTekst = (d: Date) => {
   const vandaag = new Date();
   const morgen = new Date(vandaag.getFullYear(), vandaag.getMonth(), vandaag.getDate() + 1);
-  if (d.toDateString() === vandaag.toDateString()) return 'Vandaag';
-  if (d.toDateString() === morgen.toDateString()) return 'Morgen';
-  const s = d.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+  if (d.toDateString() === vandaag.toDateString()) return L('Vandaag', 'Today');
+  if (d.toDateString() === morgen.toDateString()) return L('Morgen', 'Tomorrow');
+  const s = d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 const uurTekst = (l: Les) =>
-  `${l.lesuur ? `${l.lesuur}e uur` : ''}${l.lesuur ? ' · ' : ''}${l.start.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}`;
+  `${l.lesuur ? L(`${l.lesuur}e uur`, `period ${l.lesuur}`) : ''}${l.lesuur ? ' · ' : ''}${l.start.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}`;
 
 /**
  * Look in Magister for new cancellations/changes and new grades, and notify about them.
  * Returns a short summary (also stored, shown in Instellingen).
  */
 export async function controleer(): Promise<string> {
+  // May run in the background, apart from the app: pick up the current language choice.
+  herlaadTaal();
   const inst = await leesInstellingen();
   let samenvatting: string;
   try {
     samenvatting = await controleerIntern(inst);
   } catch (e: any) {
-    samenvatting = `mislukt: ${e?.message ?? e}`;
+    samenvatting = `${L('mislukt', 'failed')}: ${e?.message ?? e}`;
   }
-  const tijd = new Date().toLocaleString('nl-NL', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  const tijd = new Date().toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' });
   await SecureStore.setItemAsync(KEY_LAATST, `${tijd}: ${samenvatting}`);
   return samenvatting;
 }
 
 async function controleerIntern(inst: MeldInstellingen): Promise<string> {
-  if (!inst.uitval && !inst.cijfers) return 'meldingen staan uit';
+  if (!inst.uitval && !inst.cijfers) return L('meldingen staan uit', 'notifications are off');
   const session = await restoreSession();
-  if (!session) return 'niet ingelogd';
+  if (!session) return L('niet ingelogd', 'not logged in');
   const client = new MagisterClient(session, () => {});
   const vorig = await leesGezien();
   const nieuw: Gezien = { lessen: null, cijfers: null };
@@ -136,15 +139,15 @@ async function controleerIntern(inst: MeldInstellingen): Promise<string> {
     const lessen = (await client.afspraken(van, tot)).filter(
       (l) => l.einde.getTime() > nu.getTime() && (l.vervallen || l.gewijzigd),
     );
-    if (client.verouderd != null) throw new Error('Magister niet bereikbaar');
+    if (client.verouderd != null) throw new Error(L('Magister niet bereikbaar', "Magister can't be reached"));
     const sleutel = (l: Les) => `${l.id}:${l.vervallen ? 'v' : 'g'}:${l.lokaal}`;
     if (vorig.lessen) {
       const bekend = new Set(vorig.lessen);
       for (const l of lessen.filter((x) => !bekend.has(sleutel(x))).slice(0, 5)) {
         await stuur(
           'rooster',
-          `${l.vervallen ? 'Les vervalt' : 'Roosterwijziging'}: ${l.vak || l.omschrijving}`,
-          `${dagTekst(l.start)}, ${uurTekst(l)}${!l.vervallen && l.lokaal ? ` · lokaal ${l.lokaal}` : ''}`,
+          `${l.vervallen ? L('Les vervalt', 'Lesson cancelled') : L('Roosterwijziging', 'Schedule change')}: ${l.vak || l.omschrijving}`,
+          `${dagTekst(l.start)}, ${uurTekst(l)}${!l.vervallen && l.lokaal ? ` · ${L('lokaal', 'room')} ${l.lokaal}` : ''}`,
           'rooster',
         );
         aantal++;
@@ -155,19 +158,19 @@ async function controleerIntern(inst: MeldInstellingen): Promise<string> {
 
   if (inst.cijfers) {
     const cijfers = (await client.laatsteCijfers()).slice(0, 25).filter((c) => c.kolomId);
-    if (client.verouderd != null) throw new Error('Magister niet bereikbaar');
+    if (client.verouderd != null) throw new Error(L('Magister niet bereikbaar', "Magister can't be reached"));
     if (vorig.cijfers) {
       const bekend = new Set(vorig.cijfers);
       const nieuwe = cijfers.filter((c) => !bekend.has(c.kolomId));
       if (nieuwe.length > 3) {
-        await stuur('cijfers', `${nieuwe.length} nieuwe cijfers`, [...new Set(nieuwe.map((c) => c.vak))].join(', '), 'cijfers');
+        await stuur('cijfers', L(`${nieuwe.length} nieuwe cijfers`, `${nieuwe.length} new grades`), [...new Set(nieuwe.map((c) => c.vak))].join(', '), 'cijfers');
         aantal++;
       } else {
         for (const c of nieuwe) {
           await stuur(
             'cijfers',
-            `Nieuw cijfer: ${c.vak}`,
-            inst.cijferTonen ? `${c.waarde}${c.omschrijving ? ` · ${c.omschrijving}` : ''}` : c.omschrijving || 'Tik om te bekijken',
+            `${L('Nieuw cijfer', 'New grade')}: ${c.vak}`,
+            inst.cijferTonen ? `${c.waarde}${c.omschrijving ? ` · ${c.omschrijving}` : ''}` : c.omschrijving || L('Tik om te bekijken', 'Tap to view'),
             'cijfers',
           );
           aantal++;
@@ -179,8 +182,9 @@ async function controleerIntern(inst: MeldInstellingen): Promise<string> {
 
   await SecureStore.setItemAsync(KEY_GEZIEN, JSON.stringify(nieuw));
   const eersteKeer = (inst.uitval && !vorig.lessen) || (inst.cijfers && !vorig.cijfers);
-  if (eersteKeer && aantal === 0) return 'beginstand opgeslagen';
-  return aantal ? `${aantal} melding${aantal > 1 ? 'en' : ''} gestuurd` : 'niets nieuws';
+  if (eersteKeer && aantal === 0) return L('beginstand opgeslagen', 'baseline saved');
+  if (!aantal) return L('niets nieuws', 'nothing new');
+  return L(`${aantal} melding${aantal > 1 ? 'en' : ''} gestuurd`, `${aantal} notification${aantal > 1 ? 's' : ''} sent`);
 }
 
 // ---------- background task ----------
@@ -223,5 +227,5 @@ export async function meldingenUit() {
 
 /** Show a test notification, to check that notifications arrive. */
 export async function testMelding() {
-  await stuur('rooster', 'Testmelding', 'Zo zien meldingen van Schoolzaken eruit 👋', 'rooster');
+  await stuur('rooster', L('Testmelding', 'Test notification'), L('Zo zien meldingen van Schoolzaken eruit 👋', 'This is what Schoolzaken notifications look like 👋'), 'rooster');
 }

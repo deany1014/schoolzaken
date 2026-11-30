@@ -4,6 +4,10 @@
  */
 import * as SecureStore from 'expo-secure-store';
 import type { OverzichtCijfer } from './api';
+import { appTaal, L } from './taal';
+
+/** Two decimals, with a comma in Dutch. */
+const twee = (n: number) => (appTaal() === 'en' ? n.toFixed(2) : n.toFixed(2).replace('.', ','));
 
 export type Niveau = 'bb' | 'kb' | 'gl' | 'tl' | 'havo' | 'vwo';
 export const NIVEAUS: readonly (readonly [Niveau, string])[] = [
@@ -139,28 +143,28 @@ export function bepaalUitslag(niveau: Niveau, vakken: VakUitslag[], voldoende: b
   const regels: Regel[] = [];
 
   regels.push({
-    naam: 'Gemiddeld CE-cijfer 5,5 of hoger',
+    naam: L('Gemiddeld CE-cijfer 5,5 of hoger', 'Average CE grade 5.5 or higher'),
     ok: ceGemiddelde !== null && ceGemiddelde >= 5.5 - 1e-9,
     uitleg:
       ceGemiddelde === null
-        ? 'Nog geen CE-cijfers'
-        : `Jouw gemiddelde: ${ceGemiddelde.toFixed(2).replace('.', ',')} (wordt niet afgerond, telt los van je SE)`,
+        ? L('Nog geen CE-cijfers', 'No CE grades yet')
+        : L(`Jouw gemiddelde: ${twee(ceGemiddelde)} (wordt niet afgerond, telt los van je SE)`, `Your average: ${twee(ceGemiddelde)} (not rounded, counts apart from your SE)`),
   });
 
   if (isVmbo(niveau)) {
     const ne = vakken.find((v) => /^nederlands/i.test(v.naam));
     regels.push({
-      naam: 'Nederlands 5 of hoger',
+      naam: L('Nederlands 5 of hoger', 'Dutch 5 or higher'),
       ok: !ne || ne.eind >= 5,
-      uitleg: ne ? `Eindcijfer Nederlands: ${ne.eind}` : 'Nederlands staat niet in je vakken',
+      uitleg: ne ? L(`Eindcijfer Nederlands: ${ne.eind}`, `Final grade Dutch: ${ne.eind}`) : L('Nederlands staat niet in je vakken', "Dutch isn't one of your subjects"),
     });
   } else {
     const kern = vakken.filter((v) => isKernvak(v.naam));
     const kernOnder6 = kern.filter((v) => v.eind < 6);
     regels.push({
-      naam: 'Kernvakkenregel (Nederlands, Engels, wiskunde)',
+      naam: L('Kernvakkenregel (Nederlands, Engels, wiskunde)', 'Core subjects rule (Dutch, English, maths)'),
       ok: kernOnder6.length <= 1 && kernOnder6.every((v) => v.eind === 5),
-      uitleg: kern.length ? kern.map((v) => `${v.naam} ${v.eind}`).join(', ') : 'Geen kernvakken gekozen',
+      uitleg: kern.length ? kern.map((v) => `${v.naam} ${v.eind}`).join(', ') : L('Geen kernvakken gekozen', 'No core subjects chosen'),
     });
   }
 
@@ -168,32 +172,36 @@ export function bepaalUitslag(niveau: Niveau, vakken: VakUitslag[], voldoende: b
   let uitleg: string;
   if (onder6 === 0) {
     combinatie = true;
-    uitleg = 'Alles 6 of hoger';
+    uitleg = L('Alles 6 of hoger', 'Everything 6 or higher');
   } else if (onder6 === 1 && vijven === 1) {
     combinatie = true;
-    uitleg = 'Eén 5, de rest 6 of hoger';
+    uitleg = L('Eén 5, de rest 6 of hoger', 'One 5, the rest 6 or higher');
   } else if (isVmbo(niveau)) {
     combinatie = zeven && ((onder6 === 1 && vieren === 1) || (onder6 === 2 && vijven === 2));
-    uitleg = combinatie ? 'Gecompenseerd met een 7 of hoger' : 'Te veel onvoldoendes, of geen 7 om te compenseren';
+    uitleg = combinatie
+      ? L('Gecompenseerd met een 7 of hoger', 'Compensated with a 7 or higher')
+      : L('Te veel onvoldoendes, of geen 7 om te compenseren', 'Too many fails, or no 7 to compensate');
   } else {
     const ok = (onder6 === 1 && vieren === 1) || (onder6 === 2 && vijven + vieren === 2 && vieren <= 1);
     combinatie = ok && eindGemiddelde >= 6 - 1e-9;
     uitleg = combinatie
-      ? 'Gecompenseerd: gemiddelde 6,0 of hoger'
-      : `Te veel onvoldoendes of gemiddelde onder 6,0 (${eindGemiddelde.toFixed(2).replace('.', ',')})`;
+      ? L('Gecompenseerd: gemiddelde 6,0 of hoger', 'Compensated: average 6.0 or higher')
+      : L(`Te veel onvoldoendes of gemiddelde onder 6,0 (${twee(eindGemiddelde)})`, `Too many fails or average below 6.0 (${twee(eindGemiddelde)})`);
   }
-  regels.push({ naam: 'Eindcijfers', ok: combinatie, uitleg });
+  regels.push({ naam: L('Eindcijfers', 'Final grades'), ok: combinatie, uitleg });
 
   regels.push({
-    naam: 'Geen eindcijfer lager dan 4',
+    naam: L('Geen eindcijfer lager dan 4', 'No final grade below 4'),
     ok: eind.every((e) => e >= 4),
-    uitleg: eind.length ? `Laagste eindcijfer: ${Math.min(...eind)}` : '',
+    uitleg: eind.length ? L(`Laagste eindcijfer: ${Math.min(...eind)}`, `Lowest final grade: ${Math.min(...eind)}`) : '',
   });
 
   regels.push({
-    naam: isVmbo(niveau) ? 'LO, kunstvakken en profielwerkstuk voldoende' : 'LO voldoende',
+    naam: isVmbo(niveau)
+      ? L('LO, kunstvakken en profielwerkstuk voldoende', 'PE, arts and profile project passed')
+      : L('LO voldoende', 'PE passed'),
     ok: voldoende,
-    uitleg: voldoende ? 'Aangegeven als voldoende' : 'Aangegeven als nog niet voldoende',
+    uitleg: voldoende ? L('Aangegeven als voldoende', 'Marked as passed') : L('Aangegeven als nog niet voldoende', 'Marked as not passed yet'),
   });
 
   const min = niveau === 'vwo' ? 7 : 6;

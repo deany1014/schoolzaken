@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { FlatList, Linking, Modal, PanResponder, Pressable, RefreshControl, ScrollView, View } from 'react-native';
-import { INFO_LABEL, Les } from './api';
+import { infoLabel, Les } from './api';
 import { dagRijen, tussenuurTekst, uitvalTekst } from './dag';
 import { useInsets } from './insets';
+import { L, locale } from './taal';
 import { useVertaling } from './vertaal';
-import { DAGEN, datumLang, Leeg, plusDagen, startVanDag, styles, TabProps, Text, Theme, tijd, useLoad } from './ui';
+import { dagKort, datumLang, Leeg, plusDagen, startVanDag, styles, TabProps, Text, Theme, tijd, useLoad } from './ui';
 
 const maandagVan = (d: Date) => plusDagen(startVanDag(d), -((d.getDay() + 6) % 7));
 const zelfdeDag = (a: Date, b: Date) => startVanDag(a).getTime() === startVanDag(b).getTime();
@@ -72,7 +73,7 @@ export function RoosterTab({ t, client, handle }: TabProps) {
   const dagVeeg = useMemo(() => veeg(naarDag), [dag]);
 
   const dagen = [0, 1, 2, 3, 4].map((i) => plusDagen(maandag, i));
-  const titel = `Week ${weekNummer(maandag)} · ${maandag.toLocaleDateString('nl-NL', { month: 'long' })}`;
+  const titel = `${L('Week', 'Week')} ${weekNummer(maandag)} · ${maandag.toLocaleDateString(locale(), { month: 'long' })}`;
 
   return (
     <View style={styles.flex}>
@@ -82,7 +83,7 @@ export function RoosterTab({ t, client, handle }: TabProps) {
           <Text style={{ color: t.sub, fontWeight: '600' }}>{titel}</Text>
           {!zelfdeDag(dag, vandaag) && (
             <Pressable onPress={() => setDag(vandaag.getDay() % 6 === 0 ? maandagVan(plusDagen(vandaag, 2)) : vandaag)} hitSlop={10}>
-              <Text style={{ color: t.accent, fontWeight: '700' }}>Vandaag</Text>
+              <Text style={{ color: t.accent, fontWeight: '700' }}>{L('Vandaag', 'Today')}</Text>
             </Pressable>
           )}
         </View>
@@ -100,7 +101,7 @@ export function RoosterTab({ t, client, handle }: TabProps) {
             return (
               <Pressable key={d.getTime()} onPress={() => setDag(d)} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
                 <Text style={{ color: isVandaag ? t.accent : t.sub, fontSize: 13, fontWeight: isVandaag ? '800' : '600' }}>
-                  {DAGEN[d.getDay()]}
+                  {dagKort(d.getDay())}
                 </Text>
                 <View
                   style={{
@@ -142,7 +143,7 @@ export function RoosterTab({ t, client, handle }: TabProps) {
             ) : undefined
           }
           ListEmptyComponent={
-            week || error ? <Leeg t={t} text={error || 'Geen lessen 🎉'} isError={!!error} /> : undefined
+            week || error ? <Leeg t={t} text={error || L('Geen lessen 🎉', 'No lessons 🎉')} isError={!!error} /> : undefined
           }
           renderItem={({ item }) =>
             item.soort === 'les' ? (
@@ -151,7 +152,7 @@ export function RoosterTab({ t, client, handle }: TabProps) {
               // A break is lighter still than a free period: just a line with the length.
               <View style={[styles.row, { paddingHorizontal: 12, paddingVertical: 1 }]}>
                 <Text style={{ color: t.sub, width: 40, textAlign: 'center', fontSize: 13 }}>☕</Text>
-                <Text style={{ color: t.sub, fontSize: 13 }}>Pauze · {item.minuten} min</Text>
+                <Text style={{ color: t.sub, fontSize: 13 }}>{L('Pauze', 'Break')} · {item.minuten} min</Text>
                 <View style={{ flex: 1, height: 1, backgroundColor: t.line, marginLeft: 10 }} />
               </View>
             ) : (
@@ -184,8 +185,8 @@ export function RoosterTab({ t, client, handle }: TabProps) {
 /** "Bijgewerkt om 08:12", or with the day when it's from an earlier day (offline copy). */
 function bijgewerktTekst(tijdstip: number) {
   const d = new Date(tijdstip);
-  const dag = zelfdeDag(d, new Date()) ? '' : ` ${d.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' })}`;
-  return `Bijgewerkt${dag} om ${tijd(d)}`;
+  const dag = zelfdeDag(d, new Date()) ? '' : ` ${d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })}`;
+  return L(`Bijgewerkt${dag} om ${tijd(d)}`, `Updated${dag} at ${tijd(d)}`);
 }
 
 function LesRij({ t, les, nu, onPress }: { t: Theme; les: Les; nu: number; onPress: () => void }) {
@@ -215,19 +216,19 @@ function LesRij({ t, les, nu, onPress }: { t: Theme; les: Les; nu: number; onPre
           {les.vak || les.omschrijving}
         </Text>
         <Text style={{ color: t.sub, fontSize: 13 }} numberOfLines={1}>
-          {les.heleDag ? 'Hele dag' : `${tijd(les.start)} – ${tijd(les.einde)}`}
+          {les.heleDag ? L('Hele dag', 'All day') : `${tijd(les.start)} – ${tijd(les.einde)}`}
           {les.lokaal ? `  ·  ${les.lokaal}` : ''}
           {les.docent ? `  ·  ${les.docent}` : ''}
         </Text>
       </View>
       <View style={{ alignItems: 'flex-end', gap: 4 }}>
         {(les.vervallen || les.gewijzigd) && (
-          <Label t={t} tekst={les.vervallen ? 'Vervalt' : 'Gewijzigd'} kleur={les.vervallen ? t.bad : t.warn} bg={les.vervallen ? t.badBg : t.warnBg} />
+          <Label t={t} tekst={les.vervallen ? L('Vervalt', 'Cancelled') : L('Gewijzigd', 'Changed')} kleur={les.vervallen ? t.bad : t.warn} bg={les.vervallen ? t.badBg : t.warnBg} />
         )}
         {heeftInfo && (
           <Label
             t={t}
-            tekst={`${INFO_LABEL[les.infoType] ?? 'Info'}${les.afgerond ? ' ✓' : ''}`}
+            tekst={`${infoLabel(les.infoType)}${les.afgerond ? ' ✓' : ''}`}
             kleur={isToets(les) ? t.bad : t.accent}
             bg={isToets(les) ? t.badBg : t.accentBg}
           />
@@ -259,27 +260,27 @@ function LesDetail({ t, les, onClose }: { t: Theme; les: Les | null; onClose: ()
               {les.vak || les.omschrijving}
             </Text>
             {(les.vervallen || les.gewijzigd) && (
-              <Label t={t} tekst={les.vervallen ? 'Vervalt' : 'Gewijzigd'} kleur={les.vervallen ? t.bad : t.warn} bg={les.vervallen ? t.badBg : t.warnBg} />
+              <Label t={t} tekst={les.vervallen ? L('Vervalt', 'Cancelled') : L('Gewijzigd', 'Changed')} kleur={les.vervallen ? t.bad : t.warn} bg={les.vervallen ? t.badBg : t.warnBg} />
             )}
           </View>
           <View style={{ marginTop: 10, gap: 6 }}>
-            <Regel t={t} label="Wanneer" waarde={`${datumLang(les.start)}, ${les.heleDag ? 'hele dag' : `${tijd(les.start)} – ${tijd(les.einde)}`}${les.lesuur ? ` (${les.lesuur}e uur)` : ''}`} />
-            {!!les.lokaal && <Regel t={t} label="Lokaal" waarde={les.lokaal} />}
-            {!!les.docent && <Regel t={t} label="Docent" waarde={les.docent} />}
-            {!!les.omschrijving && les.omschrijving !== les.vak && <Regel t={t} label="In Magister" waarde={les.omschrijving} />}
+            <Regel t={t} label={L('Wanneer', 'When')} waarde={`${datumLang(les.start)}, ${les.heleDag ? L('hele dag', 'all day') : `${tijd(les.start)} – ${tijd(les.einde)}`}${les.lesuur ? L(` (${les.lesuur}e uur)`, ` (period ${les.lesuur})`) : ''}`} />
+            {!!les.lokaal && <Regel t={t} label={L('Lokaal', 'Room')} waarde={les.lokaal} />}
+            {!!les.docent && <Regel t={t} label={L('Docent', 'Teacher')} waarde={les.docent} />}
+            {!!les.omschrijving && les.omschrijving !== les.vak && <Regel t={t} label={L('In Magister', 'In Magister')} waarde={les.omschrijving} />}
           </View>
           {les.infoType > 0 && !!les.huiswerk ? (
             <View style={[styles.hw, { borderTopColor: t.line, marginTop: 14, flexShrink: 1 }]}>
               <Label
                 t={t}
-                tekst={`${INFO_LABEL[les.infoType] ?? 'Info'}${les.afgerond ? ' ✓ afgerond' : ''}`}
+                tekst={`${infoLabel(les.infoType)}${les.afgerond ? L(' ✓ afgerond', ' ✓ done') : ''}`}
                 kleur={isToets(les) ? t.bad : t.accent}
                 bg={isToets(les) ? t.badBg : t.accentBg}
               />
               <HuiswerkTekst t={t} tekst={les.huiswerk} />
             </View>
           ) : (
-            <Text style={{ color: t.sub, marginTop: 14 }}>Geen huiswerk voor deze les.</Text>
+            <Text style={{ color: t.sub, marginTop: 14 }}>{L('Geen huiswerk voor deze les.', 'No homework for this lesson.')}</Text>
           )}
         </View>
       )}

@@ -13,6 +13,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { log } from './log';
+import { L } from './taal';
 import { Text, Theme } from './ui';
 
 const KEY = process.env.EXPO_PUBLIC_TRANSLATE_KEY ?? '';
@@ -90,7 +91,7 @@ export async function vertaal(tekst: string, doel: Taal): Promise<string> {
   const sleutel = `${doel}\n${tekst}`;
   const bekend = cache.get(sleutel);
   if (bekend !== undefined) return bekend;
-  if (!kanVertalen) throw new VertaalFout('Vertalen is niet ingesteld in deze build.');
+  if (!kanVertalen) throw new VertaalFout(L('Vertalen is niet ingesteld in deze build.', 'Translation is not set up in this build.'));
 
   let res: Response;
   try {
@@ -105,17 +106,17 @@ export async function vertaal(tekst: string, doel: Taal): Promise<string> {
     });
   } catch {
     log('Vertalen: geen verbinding', true);
-    throw new VertaalFout('Geen verbinding met Google Translate.');
+    throw new VertaalFout(L('Geen verbinding met Google Translate.', 'No connection to Google Translate.'));
   }
 
   log(`Vertalen naar ${doel}: ${tekst.length} tekens, status ${res.status}`, !res.ok);
-  if (res.status === 429) throw new VertaalFout('Daglimiet voor vertalen bereikt, probeer het morgen weer.');
-  if (res.status === 403) throw new VertaalFout('Vertalen werkt alleen in de officiële build.');
-  if (!res.ok) throw new VertaalFout(`Vertalen mislukt (${res.status}).`);
+  if (res.status === 429) throw new VertaalFout(L('Daglimiet voor vertalen bereikt, probeer het morgen weer.', 'Daily translation limit reached, try again tomorrow.'));
+  if (res.status === 403) throw new VertaalFout(L('Vertalen werkt alleen in de officiële build.', 'Translation only works in the official build.'));
+  if (!res.ok) throw new VertaalFout(L(`Vertalen mislukt (${res.status}).`, `Translation failed (${res.status}).`));
 
   const data = await res.json();
   const vertaald: string | undefined = data?.data?.translations?.[0]?.translatedText;
-  if (typeof vertaald !== 'string') throw new VertaalFout('Onverwacht antwoord van Google Translate.');
+  if (typeof vertaald !== 'string') throw new VertaalFout(L('Onverwacht antwoord van Google Translate.', 'Unexpected response from Google Translate.'));
 
   if (cache.size >= MAX_CACHE) cache.delete(cache.keys().next().value!);
   cache.set(sleutel, vertaald);
@@ -156,7 +157,7 @@ export function useVertaling(t: Theme, tekst: string) {
       setVertaald({ tekst: v, taal: doel });
       setToon(true);
     } catch (e) {
-      setFout(e instanceof VertaalFout ? e.message : 'Vertalen mislukt.');
+      setFout(e instanceof VertaalFout ? e.message : L('Vertalen mislukt.', 'Translation failed.'));
     } finally {
       setBezig(false);
     }
@@ -168,7 +169,7 @@ export function useVertaling(t: Theme, tekst: string) {
         onPress={druk}
         disabled={bezig}
         accessibilityRole="button"
-        accessibilityLabel={getoond ? 'Toon de originele tekst' : `Vertaal naar ${taalNaam(doel)}`}
+        accessibilityLabel={getoond ? L('Toon de originele tekst', 'Show the original text') : L(`Vertaal naar ${taalNaam(doel)}`, `Translate to ${taalNaam(doel)}`)}
         style={({ pressed }) => ({
           flexDirection: 'row', alignItems: 'center', gap: 6,
           paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999,
@@ -181,10 +182,10 @@ export function useVertaling(t: Theme, tekst: string) {
         {/* Icon and label in one Text, so they share a baseline whatever the theme font
             (theme fonts lack ↺, and the fallback font sat lower in a separate Text). */}
         <Text style={{ color: t.accent, fontWeight: '700', fontSize: 14 }}>
-          {bezig ? 'Vertalen…' : getoond ? '↺  Origineel' : `🌐  Vertaal · ${taalNaam(doel)}`}
+          {bezig ? L('Vertalen…', 'Translating…') : getoond ? `↺  ${L('Origineel', 'Original')}` : `🌐  ${L('Vertaal', 'Translate')} · ${taalNaam(doel)}`}
         </Text>
       </Pressable>
-      {getoond && <Text style={{ color: t.sub, fontSize: 12 }}>Vertaald door Google</Text>}
+      {getoond && <Text style={{ color: t.sub, fontSize: 12 }}>{L('Vertaald door Google', 'Translated by Google')}</Text>}
       {!!fout && <Text style={{ color: t.bad, fontSize: 12, flexBasis: '100%' }}>{fout}</Text>}
     </View>
   ) : null;
@@ -205,7 +206,7 @@ export function TaalKiezer({ t }: { t: Theme }) {
             onPress={() => zetTaal(k)}
             accessibilityRole="radio"
             accessibilityState={{ selected: aan }}
-            accessibilityLabel={nl}
+            accessibilityLabel={L(nl, eigen)}
             style={{
               paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999,
               borderWidth: aan ? 2 : 1, borderColor: aan ? t.accent : t.line,

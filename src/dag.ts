@@ -1,5 +1,6 @@
 /** Lessons of one day as rows, with free periods and breaks in between. Used by the Rooster tab and the widget. */
 import type { Les } from './api';
+import { L } from './taal';
 
 /** "3-4" → [3, 4], "5" → [5, 5], "" → null */
 export function uren(les: Les): [number, number] | null {
@@ -84,7 +85,8 @@ export function dagRijen(lessen: Les[]): Rij[] {
 /** Subjects of the cancelled lessons behind a free period: "Wiskunde vervalt". */
 export function uitvalTekst(vervallen: Les[]) {
   const vakken = [...new Set(vervallen.map((l) => l.vak || l.omschrijving))];
-  return vakken.length ? `${vakken.join(', ')} ${vakken.length === 1 ? 'vervalt' : 'vervallen'}` : '';
+  if (!vakken.length) return '';
+  return `${vakken.join(', ')} ${vakken.length === 1 ? L('vervalt', 'cancelled') : L('vervallen', 'cancelled')}`;
 }
 
 /** "Tussenuur" / "Tussenuren" and the hour label ("3", "3-4" or ""). */
@@ -92,6 +94,6 @@ export function tussenuurTekst(r: { van: number | null; tot: number | null }) {
   const meer = r.van !== null && r.tot !== null && r.tot > r.van;
   return {
     uur: r.van === null ? '' : meer ? `${r.van}-${r.tot}` : String(r.van),
-    tekst: meer ? 'Tussenuren' : 'Tussenuur',
+    tekst: meer ? L('Tussenuren', 'Free periods') : L('Tussenuur', 'Free period'),
   };
 }

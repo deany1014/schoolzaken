@@ -5,6 +5,7 @@
 import { ensureFresh, Session, TokenGeweigerd } from './auth';
 import { bewaar, lees } from './cache';
 import { log, maskeer, vorm } from './log';
+import { L } from './taal';
 
 export class SessionExpired extends Error {}
 
@@ -37,14 +38,19 @@ export type Cijfer = {
   teltMee: boolean;
 };
 
-export const INFO_LABEL: Record<number, string> = {
-  1: 'Huiswerk',
-  2: 'Proefwerk',
-  3: 'Tentamen',
-  4: 'SO',
-  5: 'MO',
-  6: 'Info',
-  7: 'Aantekening',
+const INFO_LABEL: Record<number, [string, string]> = {
+  1: ['Huiswerk', 'Homework'],
+  2: ['Proefwerk', 'Test'],
+  3: ['Tentamen', 'Exam'],
+  4: ['SO', 'Quiz'],
+  5: ['MO', 'Oral test'],
+  6: ['Info', 'Info'],
+  7: ['Aantekening', 'Note'],
+};
+/** Label for a lesson's info type ("Huiswerk", "Proefwerk", …). */
+export const infoLabel = (type: number) => {
+  const l = INFO_LABEL[type];
+  return l ? L(l[0], l[1]) : 'Info';
 };
 
 const tijdstip = (d: Date) => new Date(d).getTime();
@@ -111,8 +117,8 @@ export class MagisterClient {
       this.onSession(this.session);
     } catch (e: any) {
       log(`Token verversen mislukt: ${e?.message ?? e}`, true);
-      if (e instanceof TokenGeweigerd) throw new SessionExpired('Je sessie is verlopen, log opnieuw in');
-      throw new Error('Magister is even niet bereikbaar. Probeer het later opnieuw.');
+      if (e instanceof TokenGeweigerd) throw new SessionExpired(L('Je sessie is verlopen, log opnieuw in', 'Your session has expired, please log in again'));
+      throw new Error(L('Magister is even niet bereikbaar. Probeer het later opnieuw.', "Magister can't be reached right now. Please try again later."));
     }
     const t0 = Date.now();
     let res: Response;
@@ -122,15 +128,20 @@ export class MagisterClient {
       });
     } catch (e: any) {
       log(`GET ${naam} → netwerkfout: ${e?.message ?? e}`, true);
-      throw new Error('Geen verbinding met Magister');
+      throw new Error(L('Geen verbinding met Magister', 'No connection to Magister'));
     }
     const ms = Date.now() - t0;
     if (!res.ok) {
       log(`GET ${naam} → ${res.status} (${ms} ms)`, true);
-      if (res.status === 401) throw new SessionExpired('Je sessie is verlopen, log opnieuw in');
+      if (res.status === 401) throw new SessionExpired(L('Je sessie is verlopen, log opnieuw in', 'Your session has expired, please log in again'));
       if (res.status >= 500)
-        throw new Error(`Magister is even niet bereikbaar (fout ${res.status}), waarschijnlijk onderhoud. Probeer het later opnieuw.`);
-      throw new Error(`Magister gaf fout ${res.status} op ${naam}`);
+        throw new Error(
+          L(
+            `Magister is even niet bereikbaar (fout ${res.status}), waarschijnlijk onderhoud. Probeer het later opnieuw.`,
+            `Magister can't be reached right now (error ${res.status}), probably maintenance. Please try again later.`,
+          ),
+        );
+      throw new Error(L(`Magister gaf fout ${res.status} op ${naam}`, `Magister returned error ${res.status} for ${naam}`));
     }
     const data = await res.json();
     log(`GET ${naam} → ${res.status} (${ms} ms) ${vorm(data)}`);
@@ -148,7 +159,7 @@ export class MagisterClient {
 
   private async pid(): Promise<number> {
     if (this.persoonId == null) await this.naam();
-    if (this.persoonId == null) throw new Error('Kon je leerling-ID niet vinden');
+    if (this.persoonId == null) throw new Error(L('Kon je leerling-ID niet vinden', "Couldn't find your student ID"));
     return this.persoonId;
   }
 
@@ -258,7 +269,7 @@ export class MagisterClient {
       naam: a.Studie?.Omschrijving ?? a.Lesperiode ?? '',
       groep: a.Groep?.Omschrijving ?? a.Groep?.Code ?? '',
     }));
-    if (!items.length) throw new Error('Geen inschrijving gevonden');
+    if (!items.length) throw new Error(L('Geen inschrijving gevonden', 'No enrolment found'));
     items.sort((x, y) => x.begin.getTime() - y.begin.getTime());
     return items;
   }

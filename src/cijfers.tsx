@@ -3,6 +3,7 @@ import { ActivityIndicator, BackHandler, FlatList, Modal, PanResponder, Pressabl
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useInsets } from './insets';
 import { Cijfer, cijferGetal, OverzichtCijfer } from './api';
+import { L, locale } from './taal';
 import { fmt, Leeg, Segment, styles, TabProps, Text, TextInput, Theme, useLoad } from './ui';
 
 export function CijfersTab(p: TabProps) {
@@ -39,7 +40,7 @@ export function CijfersTab(p: TabProps) {
         <>
           <Segment
             t={p.t}
-            opties={[['laatste', 'Laatste'], ['overzicht', 'Overzicht']] as const}
+            opties={[['laatste', L('Laatste', 'Latest')], ['overzicht', L('Overzicht', 'Overview')]] as const}
             waarde={modus}
             onChange={(m) => {
               if (m === 'overzicht') setGevraagd(true);
@@ -85,7 +86,7 @@ function Laatste({ t, client, handle }: TabProps) {
       keyExtractor={(c, i) => `${c.vakCode}-${c.omschrijving}-${i}`}
       contentContainerStyle={styles.list}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={t.accent} />}
-      ListEmptyComponent={!loading ? <Leeg t={t} text={error || 'Nog geen cijfers'} isError={!!error} /> : undefined}
+      ListEmptyComponent={!loading ? <Leeg t={t} text={error || L('Nog geen cijfers', 'No grades yet')} isError={!!error} /> : undefined}
       renderItem={({ item }) => <CijferRij t={t} c={item} />}
     />
   );
@@ -106,9 +107,9 @@ function CijferRij({ t, c }: { t: Theme; c: Cijfer }) {
           {c.omschrijving}
         </Text>
         <Text style={{ color: t.sub, fontSize: 12, marginTop: 2 }}>
-          {c.ingevoerdOp ? c.ingevoerdOp.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : ''}
-          {c.weegfactor != null ? `  ·  weging ${c.weegfactor}x` : ''}
-          {!c.teltMee ? '  ·  telt niet mee' : ''}
+          {c.ingevoerdOp ? c.ingevoerdOp.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : ''}
+          {c.weegfactor != null ? `  ·  ${L('weging', 'weight')} ${c.weegfactor}x` : ''}
+          {!c.teltMee ? `  ·  ${L('telt niet mee', "doesn't count")}` : ''}
         </Text>
       </View>
     </View>
@@ -190,12 +191,12 @@ function TabelScherm({
     >
       <View style={[styles.row, { paddingVertical: 6, gap: 16 }]}>
         <Pressable onPress={onClose} hitSlop={12}>
-          <Text style={{ color: t.accent, fontWeight: '600', fontSize: 15 }}>{'✕'} Sluiten</Text>
+          <Text style={{ color: t.accent, fontWeight: '600', fontSize: 15 }}>{'✕'} {L('Sluiten', 'Close')}</Text>
         </Pressable>
-        <Text style={{ color: t.text, fontWeight: '700', fontSize: 16, flex: 1 }}>Cijferoverzicht</Text>
+        <Text style={{ color: t.text, fontWeight: '700', fontSize: 16, flex: 1 }}>{L('Cijferoverzicht', 'Grade overview')}</Text>
         <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: t.accentBg }} />
-        <Text style={{ color: t.sub, fontSize: 12 }}>berekend</Text>
-        <Text style={{ color: t.sub, fontSize: 12 }}>Tik op een vak voor de calculator</Text>
+        <Text style={{ color: t.sub, fontSize: 12 }}>{L('berekend', 'calculated')}</Text>
+        <Text style={{ color: t.sub, fontSize: 12 }}>{L('Tik op een vak voor de calculator', 'Tap a subject for the calculator')}</Text>
       </View>
 
       {!tabel || !tabel.vakken.length ? (
@@ -205,7 +206,7 @@ function TabelScherm({
           </View>
         ) : (
           <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} tintColor={t.accent} />}>
-            <Leeg t={t} text={error || 'Nog geen cijfers'} isError={!!error} />
+            <Leeg t={t} text={error || L('Nog geen cijfers', 'No grades yet')} isError={!!error} />
           </ScrollView>
         )
       ) : (
@@ -282,7 +283,7 @@ function TabelScherm({
                               color: slecht ? t.bad : c?.teltMee === false ? t.sub : t.text,
                             }}
                           >
-                            {c ? (c.vrijstelling ? 'vr' : c.inhalen && !c.waarde ? 'inh' : c.waarde) : ''}
+                            {c ? (c.vrijstelling ? L('vr', 'ex') : c.inhalen && !c.waarde ? L('inh', 'mk') : c.waarde) : ''}
                           </Text>
                         </View>
                       );
@@ -338,7 +339,7 @@ function VakDetail({ t, client, handle, vak, onClose }: TabProps & { vak: VakRij
   const gewoneWeging = [...tel.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 1;
   const [eigenWeging, setWeging] = useState<string | null>(null);
   const weging = eigenWeging ?? fmt(gewoneWeging, gewoneWeging % 1 ? 1 : 0);
-  const [doel, setDoel] = useState('5,5');
+  const [doel, setDoel] = useState(() => fmt(5.5));
   const [als, setAls] = useState('');
   const [sleept, setSleept] = useState(false);
   const w = getal(weging);
@@ -352,7 +353,7 @@ function VakDetail({ t, client, handle, vak, onClose }: TabProps & { vak: VakRij
   return (
     <ScrollView contentContainerStyle={[styles.list, { gap: 0 }]} keyboardShouldPersistTaps="handled" scrollEnabled={!sleept}>
       <Pressable onPress={onClose} hitSlop={12} style={{ marginBottom: 8 }}>
-        <Text style={{ color: t.accent, fontWeight: '600', fontSize: 15 }}>‹ Cijferoverzicht</Text>
+        <Text style={{ color: t.accent, fontWeight: '600', fontSize: 15 }}>‹ {L('Cijferoverzicht', 'Grade overview')}</Text>
       </Pressable>
       <Text style={[styles.h2, { color: t.text }]}>{vak.naam}</Text>
 
@@ -370,45 +371,45 @@ function VakDetail({ t, client, handle, vak, onClose }: TabProps & { vak: VakRij
       )}
 
       {/* Calculator */}
-      <Text style={[styles.sectie, { color: t.sub }]}>Cijfercalculator</Text>
+      <Text style={[styles.sectie, { color: t.sub }]}>{L('Cijfercalculator', 'Grade calculator')}</Text>
       <View style={[styles.card, { backgroundColor: t.card, borderColor: t.line, gap: 12 }]}>
         <Text style={{ color: t.text }}>
-          Gemiddelde nu:{' '}
+          {L('Gemiddelde nu:', 'Average now:')}{' '}
           <Text style={{ fontWeight: '800', color: gem !== null && gem < 5.5 ? t.bad : t.text }}>
             {gem !== null ? fmt(gem, 2) : loading ? '…' : '–'}
           </Text>
-          {W > 0 && <Text style={{ color: t.sub }}>{`  (totale weging ${fmt(W, W % 1 ? 1 : 0)})`}</Text>}
+          {W > 0 && <Text style={{ color: t.sub }}>{`  (${L('totale weging', 'total weight')} ${fmt(W, W % 1 ? 1 : 0)})`}</Text>}
         </Text>
         {zonderWeging && (
-          <Text style={{ color: t.warn, fontSize: 12 }}>Je school heeft geen wegingen ingevuld, dus elk cijfer telt hier even zwaar.</Text>
+          <Text style={{ color: t.warn, fontSize: 12 }}>{L('Je school heeft geen wegingen ingevuld, dus elk cijfer telt hier even zwaar.', "Your school hasn't filled in weights, so every grade counts the same here.")}</Text>
         )}
         <View style={styles.row}>
-          <Text style={{ color: t.text, flex: 1 }}>Weging van de volgende toets</Text>
+          <Text style={{ color: t.text, flex: 1 }}>{L('Weging van de volgende toets', 'Weight of the next test')}</Text>
           <TextInput value={weging} onChangeText={setWeging} keyboardType="decimal-pad" style={veld} />
         </View>
         <View style={[styles.hw, { borderTopColor: t.line, marginTop: 0, gap: 8 }]}>
           <View style={styles.row}>
-            <Text style={{ color: t.text, flex: 1 }}>Ik wil gemiddeld staan</Text>
+            <Text style={{ color: t.text, flex: 1 }}>{L('Ik wil gemiddeld staan', 'I want an average of')}</Text>
             <TextInput value={doel} onChangeText={setDoel} keyboardType="decimal-pad" style={veld} />
           </View>
           {nodig !== null && gem !== null && (
             <Text style={{ color: nodig > 10 ? t.bad : nodig <= 1 ? t.good : t.text, fontSize: 15 }}>
               {nodig > 10
-                ? `Niet meer haalbaar met één toets (je zou een ${fmt(nodig)} nodig hebben).`
+                ? L(`Niet meer haalbaar met één toets (je zou een ${fmt(nodig)} nodig hebben).`, `No longer possible with one test (you would need a ${fmt(nodig)}).`)
                 : nodig <= 1
-                  ? 'Dat haal je sowieso 🎉'
-                  : <>Je moet minimaal een <Text style={{ fontWeight: '800' }}>{fmt(Math.ceil(nodig * 10) / 10)}</Text> halen.</>}
+                  ? L('Dat haal je sowieso 🎉', "You'll make that anyway 🎉")
+                  : <>{L('Je moet minimaal een ', 'You need at least a ')}<Text style={{ fontWeight: '800' }}>{fmt(Math.ceil(nodig * 10) / 10)}</Text>{L(' halen.', '.')}</>}
             </Text>
           )}
         </View>
         <View style={[styles.hw, { borderTopColor: t.line, marginTop: 0, gap: 8 }]}>
           <View style={styles.row}>
-            <Text style={{ color: t.text, flex: 1 }}>Als ik dit haal</Text>
-            <TextInput value={als} onChangeText={setAls} placeholder="bv. 7" placeholderTextColor={t.sub} keyboardType="decimal-pad" style={veld} />
+            <Text style={{ color: t.text, flex: 1 }}>{L('Als ik dit haal', 'If I get')}</Text>
+            <TextInput value={als} onChangeText={setAls} placeholder={L('bv. 7', 'e.g. 7')} placeholderTextColor={t.sub} keyboardType="decimal-pad" style={veld} />
           </View>
           {nieuw !== null && (
             <Text style={{ color: t.text, fontSize: 15 }}>
-              Dan sta je een <Text style={{ fontWeight: '800', color: nieuw < 5.5 ? t.bad : t.text }}>{fmt(nieuw, 2)}</Text>
+              {L('Dan sta je een ', 'Then your average is ')}<Text style={{ fontWeight: '800', color: nieuw < 5.5 ? t.bad : t.text }}>{fmt(nieuw, 2)}</Text>
               {gem !== null && <Text style={{ color: t.sub }}>{`  (${nieuw >= gem ? '+' : ''}${fmt(nieuw - gem, 2)})`}</Text>}
             </Text>
           )}
@@ -423,19 +424,24 @@ function VakDetail({ t, client, handle, vak, onClose }: TabProps & { vak: VakRij
           ) : null}
           {w && w > 0 && W > 0 ? (
             <Text style={{ color: t.sub, fontSize: 13 }}>
-              {`Met een cijfer dat ${fmt(w, w % 1 ? 1 : 0)}x meetelt, kom je tussen een ${fmt((S + w) / (W + w), 2)} en een ${fmt((S + 10 * w) / (W + w), 2)} te staan. Sleep over de grafiek om te kijken.`}
+              {L(
+                `Met een cijfer dat ${fmt(w, w % 1 ? 1 : 0)}x meetelt, kom je tussen een ${fmt((S + w) / (W + w), 2)} en een ${fmt((S + 10 * w) / (W + w), 2)} te staan. Sleep over de grafiek om te kijken.`,
+                `With a grade that counts ${fmt(w, w % 1 ? 1 : 0)}x, you end up between a ${fmt((S + w) / (W + w), 2)} and a ${fmt((S + 10 * w) / (W + w), 2)}. Drag across the chart to see.`,
+              )}
             </Text>
           ) : null}
         </View>
         <Text style={{ color: t.sub, fontSize: 11 }}>
-          Schatting op basis van de wegingen in Magister. Herkansingen en speciale rekenregels van je school kunnen het echte cijfer
-          anders maken.
+          {L(
+            'Schatting op basis van de wegingen in Magister. Herkansingen en speciale rekenregels van je school kunnen het echte cijfer anders maken.',
+            "Estimate based on the weights in Magister. Resits and your school's own rules can make the real grade different.",
+          )}
         </Text>
       </View>
 
       {/* Alle toetsen */}
-      <Text style={[styles.sectie, { color: t.sub }]}>Cijfers</Text>
-      {toetsen.length === 0 && <Text style={{ color: t.sub }}>Nog geen cijfers</Text>}
+      <Text style={[styles.sectie, { color: t.sub }]}>{L('Cijfers', 'Grades')}</Text>
+      {toetsen.length === 0 && <Text style={{ color: t.sub }}>{L('Nog geen cijfers', 'No grades yet')}</Text>}
       {toetsen.map((c, i) => {
         const nieuwePeriode = i === 0 || toetsen[i - 1].periodeNaam !== c.periodeNaam;
         const inf = info?.[i];
@@ -451,15 +457,15 @@ function VakDetail({ t, client, handle, vak, onClose }: TabProps & { vak: VakRij
               </View>
               <View style={styles.flex}>
                 <Text style={{ color: t.text, fontWeight: '600' }} numberOfLines={2}>
-                  {inf?.omschrijving || c.kolomOmschrijving || `Kolom ${c.kolomNummer}`}
+                  {inf?.omschrijving || c.kolomOmschrijving || `${L('Kolom', 'Column')} ${c.kolomNummer}`}
                 </Text>
                 <Text style={{ color: t.sub, fontSize: 12, marginTop: 2 }}>
                   {[
                     c.kolomNummer,
                     c.kolomKop && c.kolomKop !== c.periodeNaam ? c.kolomKop : '',
-                    inf ? `weging ${fmt(inf.weging, inf.weging % 1 ? 1 : 0)}` : loading ? 'weging …' : '',
-                    c.datum ? c.datum.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : '',
-                    !c.teltMee ? 'telt niet mee' : '',
+                    inf ? `${L('weging', 'weight')} ${fmt(inf.weging, inf.weging % 1 ? 1 : 0)}` : loading ? `${L('weging', 'weight')} …` : '',
+                    c.datum ? c.datum.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '',
+                    !c.teltMee ? L('telt niet mee', "doesn't count") : '',
                   ]
                     .filter(Boolean)
                     .join('  ·  ')}

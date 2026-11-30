@@ -7,6 +7,7 @@ import { controleer, laatsteControle, leesInstellingen, MeldInstellingen, testMe
 import { THEMAS, themaVoor, useThema, zetThema } from './thema';
 import { styles, Text, Theme } from './ui';
 import { kanVertalen, TaalKiezer } from './vertaal';
+import { L, locale, TAAL_KEUZES, useTaalKeuze, zetTaalKeuze } from './taal';
 import { werkWidgetBij } from './widget';
 
 const REPO = 'https://github.com/deany1014/schoolzaken';
@@ -65,64 +66,72 @@ export function Instellingen({
   return (
     <ScrollView contentContainerStyle={[styles.list, { gap: 0 }]}>
       <Pressable onPress={onClose} hitSlop={12} style={{ marginBottom: 8 }}>
-        <Text style={{ color: t.accent, fontWeight: '600', fontSize: 15 }}>‹ Terug</Text>
+        <Text style={{ color: t.accent, fontWeight: '600', fontSize: 15 }}>‹ {L('Terug', 'Back')}</Text>
       </Pressable>
-      <Text style={[styles.h2, { color: t.text }]}>Instellingen</Text>
+      <Text style={[styles.h2, { color: t.text }]}>{L('Instellingen', 'Settings')}</Text>
 
-      <Text style={[styles.sectie, { color: t.sub }]}>Account</Text>
+      <Text style={[styles.sectie, { color: t.sub }]}>{L('Account', 'Account')}</Text>
       <View style={kaart}>
-        <Rij t={t} label="Ingelogd als" waarde={naam || '…'} />
-        <Rij t={t} label="School" waarde={schoolHost} />
-        {!!klas && <Rij t={t} label="Klas" waarde={klas} />}
-        <Knop t={t} label="Uitloggen" onPress={onLogout} kleur={t.bad} />
+        <Rij t={t} label={L('Ingelogd als', 'Logged in as')} waarde={naam || '…'} />
+        <Rij t={t} label={L('School', 'School')} waarde={schoolHost} />
+        {!!klas && <Rij t={t} label={L('Klas', 'Class')} waarde={klas} />}
+        <Knop t={t} label={L('Uitloggen', 'Log out')} onPress={onLogout} kleur={t.bad} />
       </View>
 
       <Text style={[styles.sectie, { color: t.sub }]}>App</Text>
       <View style={kaart}>
-        <Rij t={t} label="Versie" waarde={app ? `${app.version} (build ${app.build})` : 'onbekend'} />
+        <Rij t={t} label={L('Versie', 'Version')} waarde={app ? `${app.version} (build ${app.build})` : L('onbekend', 'unknown')} />
         <Rij t={t}
-          label="Updates"
+          label={L('Updates', 'Updates')}
           waarde={
-            update === 'zoeken' ? 'Controleren…' : update === 'actueel' ? 'Je hebt de nieuwste ✓' : update === 'fout' ? 'Kon niet controleren' : `Versie ${update} is uit!`
+            update === 'zoeken'
+              ? L('Controleren…', 'Checking…')
+              : update === 'actueel'
+                ? L('Je hebt de nieuwste ✓', "You're up to date ✓")
+                : update === 'fout'
+                  ? L('Kon niet controleren', "Couldn't check")
+                  : L(`Versie ${update} is uit!`, `Version ${update} is out!`)
           }
         />
         {update !== 'zoeken' && update !== 'actueel' && update !== 'fout' && (
-          <Knop t={t} label="Nieuwe versie downloaden" onPress={() => Linking.openURL(DOWNLOAD)} />
+          <Knop t={t} label={L('Nieuwe versie downloaden', 'Download new version')} onPress={() => Linking.openURL(DOWNLOAD)} />
         )}
-        <Knop t={t} label="Broncode op GitHub" onPress={() => Linking.openURL(REPO)} />
+        <Knop t={t} label={L('Broncode op GitHub', 'Source code on GitHub')} onPress={() => Linking.openURL(REPO)} />
       </View>
 
-      <Text style={[styles.sectie, { color: t.sub }]}>Thema</Text>
+      <Text style={[styles.sectie, { color: t.sub }]}>{L('Taal', 'Language')}</Text>
+      <TaalKeuzeKaart t={t} />
+
+      <Text style={[styles.sectie, { color: t.sub }]}>{L('Thema', 'Theme')}</Text>
       <ThemaKiezer t={t} />
 
       {kanVertalen && (
         <>
-          <Text style={[styles.sectie, { color: t.sub }]}>Vertalen</Text>
+          <Text style={[styles.sectie, { color: t.sub }]}>{L('Vertalen', 'Translate')}</Text>
           <View style={[styles.card, { backgroundColor: t.card, borderColor: t.line, gap: 10 }]}>
             <Text style={{ color: t.sub, lineHeight: 20 }}>
-              Naar welke taal de knop bij huiswerk en lesinfo vertaalt.
+              {L('Naar welke taal de knop bij huiswerk en lesinfo vertaalt.', 'Which language the button on homework and lesson info translates to.')}
             </Text>
             <TaalKiezer t={t} />
           </View>
         </>
       )}
 
-      <Text style={[styles.sectie, { color: t.sub }]}>Meldingen</Text>
+      <Text style={[styles.sectie, { color: t.sub }]}>{L('Meldingen', 'Notifications')}</Text>
       <MeldingenKaart t={t} />
 
-      <Text style={[styles.sectie, { color: t.sub }]}>Probleemoplossing</Text>
+      <Text style={[styles.sectie, { color: t.sub }]}>{L('Probleemoplossing', 'Troubleshooting')}</Text>
       <View style={kaart}>
-        <Knop t={t} label="Logs bekijken" onPress={() => setToonLogs(true)} />
+        <Knop t={t} label={L('Logs bekijken', 'View logs')} onPress={() => setToonLogs(true)} />
       </View>
 
-      <Text style={[styles.sectie, { color: t.sub }]}>Privacy</Text>
+      <Text style={[styles.sectie, { color: t.sub }]}>{L('Privacy', 'Privacy')}</Text>
       <View style={[styles.card, { backgroundColor: t.card, borderColor: t.line }]}>
         <Text style={{ color: t.sub, lineHeight: 20 }}>
-          Je logt in op de echte inlogpagina van Magister; deze app ziet je wachtwoord nooit. Alleen een inlogtoken wordt versleuteld
-          op je telefoon bewaard. Zodat de app ook werkt als Magister plat ligt, staat er een kopie van je rooster (deze en
-          volgende week), cijfers en afwezigheid in de afgeschermde opslag van de app; bij uitloggen wordt die gewist. De app praat rechtstreeks met {schoolHost}, zonder server ertussen, en kan in Magister alleen
-          lezen, niets wijzigen. Voor de updatecheck wordt alleen het nieuwste versienummer bij GitHub opgevraagd. Tik je op
-          Vertaal, dan gaat alleen die huiswerktekst naar Google Translate; verder niets over jou.
+          {L(
+            `Je logt in op de echte inlogpagina van Magister; deze app ziet je wachtwoord nooit. Alleen een inlogtoken wordt versleuteld op je telefoon bewaard. Zodat de app ook werkt als Magister plat ligt, staat er een kopie van je rooster (deze en volgende week), cijfers en afwezigheid in de afgeschermde opslag van de app; bij uitloggen wordt die gewist. De app praat rechtstreeks met ${schoolHost}, zonder server ertussen, en kan in Magister alleen lezen, niets wijzigen. Voor de updatecheck wordt alleen het nieuwste versienummer bij GitHub opgevraagd. Tik je op Vertaal, dan gaat alleen die huiswerktekst naar Google Translate; verder niets over jou.`,
+            `You log in on the real Magister login page; this app never sees your password. Only a login token is stored, encrypted, on your phone. So the app also works when Magister is down, a copy of your schedule (this and next week), grades and absences is kept in the app's private storage; it is wiped when you log out. The app talks directly to ${schoolHost}, without a server in between, and can only read in Magister, never change anything. The update check only asks GitHub for the newest version number. When you tap Translate, only that homework text goes to Google Translate; nothing else about you.`,
+          )}
         </Text>
       </View>
     </ScrollView>
@@ -160,19 +169,21 @@ function LogsScherm({ t, onClose }: { t: Theme; onClose: () => void }) {
   return (
     <ScrollView contentContainerStyle={[styles.list, { gap: 0 }]}>
       <Pressable onPress={onClose} hitSlop={12} style={{ marginBottom: 8 }}>
-        <Text style={{ color: t.accent, fontWeight: '600', fontSize: 15 }}>‹ Instellingen</Text>
+        <Text style={{ color: t.accent, fontWeight: '600', fontSize: 15 }}>‹ {L('Instellingen', 'Settings')}</Text>
       </Pressable>
       <Text style={[styles.h2, { color: t.text }]}>Logs</Text>
       <Text style={{ color: t.sub, marginTop: 6, lineHeight: 20 }}>
-        Wat de app sinds het opstarten met Magister heeft gedaan. Bevat geen cijfers, namen of inloggegevens, alleen welke
-        gegevens zijn opgehaald en hoe die eruitzagen. Handig om mee te sturen als iets niet werkt.
+        {L(
+          'Wat de app sinds het opstarten met Magister heeft gedaan. Bevat geen cijfers, namen of inloggegevens, alleen welke gegevens zijn opgehaald en hoe die eruitzagen. Handig om mee te sturen als iets niet werkt.',
+          "What the app has done with Magister since it started. Contains no grades, names or login details, only which data was fetched and what it looked like. Handy to send along when something doesn't work.",
+        )}
       </Text>
       <View style={[styles.row, { marginTop: 10, gap: 16 }]}>
-        <Knop t={t} label="Delen" onPress={() => Share.share({ message: logsAlsTekst() || '(leeg)' })} />
-        <Knop t={t} label="Vernieuwen" onPress={() => setRegels(logs())} />
+        <Knop t={t} label={L('Delen', 'Share')} onPress={() => Share.share({ message: logsAlsTekst() || L('(leeg)', '(empty)') })} />
+        <Knop t={t} label={L('Vernieuwen', 'Refresh')} onPress={() => setRegels(logs())} />
         <Knop
           t={t}
-          label="Wissen"
+          label={L('Wissen', 'Clear')}
           kleur={t.bad}
           onPress={() => {
             wisLogs();
@@ -180,10 +191,10 @@ function LogsScherm({ t, onClose }: { t: Theme; onClose: () => void }) {
           }}
         />
       </View>
-      {regels.length === 0 && <Text style={{ color: t.sub, marginTop: 12 }}>Nog niks gelogd.</Text>}
+      {regels.length === 0 && <Text style={{ color: t.sub, marginTop: 12 }}>{L('Nog niks gelogd.', 'Nothing logged yet.')}</Text>}
       {[...regels].reverse().map((r, i) => (
         <View key={i} style={{ borderTopWidth: 1, borderColor: t.line, paddingVertical: 8 }}>
-          <Text style={{ color: r.fout ? t.bad : t.sub, fontSize: 11 }}>{r.tijd.toLocaleTimeString('nl-NL')}</Text>
+          <Text style={{ color: r.fout ? t.bad : t.sub, fontSize: 11 }}>{r.tijd.toLocaleTimeString(locale())}</Text>
           <Text selectable style={{ color: r.fout ? t.bad : t.text, fontFamily: 'monospace', fontSize: 11, lineHeight: 15 }}>
             {r.tekst}
           </Text>
@@ -208,7 +219,7 @@ function MeldingenKaart({ t }: { t: Theme }) {
     setMelding('');
     const aanGezet = (nieuw.uitval && !inst?.uitval) || (nieuw.cijfers && !inst?.cijfers);
     if (aanGezet && !(await vraagToestemming())) {
-      setMelding('Je hebt meldingen voor Schoolzaken uitgezet. Zet ze aan in de Android-instellingen van de app.');
+      setMelding(L('Je hebt meldingen voor Schoolzaken uitgezet. Zet ze aan in de Android-instellingen van de app.', "You turned off notifications for Schoolzaken. Turn them on in the app's Android settings."));
       return;
     }
     setInst(nieuw);
@@ -217,7 +228,7 @@ function MeldingenKaart({ t }: { t: Theme }) {
       await zetInstellingen(nieuw);
     } catch (e: any) {
       log(`Meldingen instellen mislukt: ${e?.message ?? e}`, true);
-      setMelding('Er ging iets mis, kijk in de logs.');
+      setMelding(L('Er ging iets mis, kijk in de logs.', 'Something went wrong, check the logs.'));
     } finally {
       setBezig(false);
       setLaatst(await laatsteControle());
@@ -230,13 +241,13 @@ function MeldingenKaart({ t }: { t: Theme }) {
 
   return (
     <View style={kaart}>
-      <Schakel t={t} label="Les vervalt of verandert" uitleg="Voor de komende 7 dagen" waarde={inst.uitval} onChange={(v) => wijzig({ ...inst, uitval: v })} />
-      <Schakel t={t} label="Nieuw cijfer" waarde={inst.cijfers} onChange={(v) => wijzig({ ...inst, cijfers: v })} />
+      <Schakel t={t} label={L('Les vervalt of verandert', 'Lesson cancelled or changed')} uitleg={L('Voor de komende 7 dagen', 'For the next 7 days')} waarde={inst.uitval} onChange={(v) => wijzig({ ...inst, uitval: v })} />
+      <Schakel t={t} label={L('Nieuw cijfer', 'New grade')} waarde={inst.cijfers} onChange={(v) => wijzig({ ...inst, cijfers: v })} />
       {inst.cijfers && (
         <Schakel
           t={t}
-          label="Cijfer in de melding tonen"
-          uitleg="Uit: alleen het vak, handig als iemand meekijkt"
+          label={L('Cijfer in de melding tonen', 'Show the grade in the notification')}
+          uitleg={L('Uit: alleen het vak, handig als iemand meekijkt', 'Off: only the subject, handy when someone is looking along')}
           waarde={inst.cijferTonen}
           onChange={(v) => wijzig({ ...inst, cijferTonen: v })}
         />
@@ -244,14 +255,16 @@ function MeldingenKaart({ t }: { t: Theme }) {
       {aan && (
         <>
           <Text style={{ color: t.sub, fontSize: 12, lineHeight: 17, paddingVertical: 8 }}>
-            Android laat de app ongeveer elk kwartier kijken, met batterijbesparing soms minder vaak. Er is geen server: je telefoon vraagt
-            het zelf aan Magister.
+            {L(
+              'Android laat de app ongeveer elk kwartier kijken, met batterijbesparing soms minder vaak. Er is geen server: je telefoon vraagt het zelf aan Magister.',
+              'Android lets the app check about every 15 minutes, sometimes less often with battery saving. There is no server: your phone asks Magister itself.',
+            )}
           </Text>
-          <Text style={{ color: t.sub, fontSize: 12 }}>Laatst gekeken: {bezig ? 'bezig…' : laatst ?? 'nog niet'}</Text>
+          <Text style={{ color: t.sub, fontSize: 12 }}>{L('Laatst gekeken:', 'Last checked:')} {bezig ? L('bezig…', 'busy…') : laatst ?? L('nog niet', 'not yet')}</Text>
           <View style={[styles.row, { gap: 16 }]}>
             <Knop
               t={t}
-              label="Nu controleren"
+              label={L('Nu controleren', 'Check now')}
               onPress={async () => {
                 setBezig(true);
                 await controleer();
@@ -259,7 +272,7 @@ function MeldingenKaart({ t }: { t: Theme }) {
                 setBezig(false);
               }}
             />
-            <Knop t={t} label="Testmelding" onPress={() => testMelding()} />
+            <Knop t={t} label={L('Testmelding', 'Test notification')} onPress={() => testMelding()} />
           </View>
         </>
       )}
@@ -281,6 +294,37 @@ function Schakel({
     </View>
   );
 }
+
+/** App language: Systeem / Nederlands / English. The widget is redrawn in the new language. */
+function TaalKeuzeKaart({ t }: { t: Theme }) {
+  const keuze = useTaalKeuze();
+  return (
+    <View style={[styles.card, { backgroundColor: t.card, borderColor: t.line, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }]}>
+      {TAAL_KEUZES.map(([k, label]) => {
+        const gekozen = k === keuze;
+        return (
+          <Pressable
+            key={k}
+            onPress={() => {
+              zetTaalKeuze(k);
+              werkWidgetBij();
+            }}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: gekozen }}
+            style={{
+              flexGrow: 1, alignItems: 'center', paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12,
+              borderWidth: gekozen ? 2 : 1, borderColor: gekozen ? t.accent : t.line,
+            }}
+          >
+            <Text style={{ color: gekozen ? t.accent : t.text, fontWeight: gekozen ? '700' : '500', fontSize: 13 }}>{L(label, THEMA_EN[label] ?? label)}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const THEMA_EN: Record<string, string> = { Systeem: 'System', Wit: 'White', Zwart: 'Black' };
 
 /** Theme chips with a small colour preview; the widget is redrawn in the new theme. */
 function ThemaKiezer({ t }: { t: Theme }) {
@@ -307,7 +351,7 @@ function ThemaKiezer({ t }: { t: Theme }) {
               <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: p.accent }} />
               <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: p.card, borderWidth: 1, borderColor: p.line }} />
             </View>
-            <Text style={{ color: gekozen ? t.accent : t.text, fontWeight: gekozen ? '700' : '500', fontSize: 13 }}>{label}</Text>
+            <Text style={{ color: gekozen ? t.accent : t.text, fontWeight: gekozen ? '700' : '500', fontSize: 13 }}>{L(label, THEMA_EN[label] ?? label)}</Text>
           </Pressable>
         );
       })}

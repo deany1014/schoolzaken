@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Pressable, Text as RNText, TextInput as RNTextInput, StyleSheet, TextInputProps, TextProps, View } from 'react-native';
 import type { MagisterClient } from './api';
+import { appTaal, L, locale } from './taal';
 
 export const light = {
   bg: '#F4F5F7', card: '#FFFFFF', text: '#14161A', sub: '#5B6270', line: '#E3E6EB',
@@ -46,17 +47,20 @@ export function TextInput(props: TextInputProps) {
 
 export type TabProps = { t: Theme; client: MagisterClient; handle: (e: unknown) => string };
 
-export const DAGEN = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
-export const tijd = (d: Date) => d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+const DAGEN_NL = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
+const DAGEN_EN = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+/** Short day name, index = Date.getDay(). */
+export const dagKort = (i: number) => (appTaal() === 'en' ? DAGEN_EN : DAGEN_NL)[i];
+export const tijd = (d: Date) => d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 export const datumLang = (d: Date) => {
-  const s = d.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+  const s = d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 export const startVanDag = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 export const plusDagen = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
-/** "7.25" → "7,3"; one decimal, Dutch comma. */
-export const fmt = (n: number, dec = 1) => n.toFixed(dec).replace('.', ',');
+/** "7.25" → "7,3" in Dutch, "7.3" in English. */
+export const fmt = (n: number, dec = 1) => (appTaal() === 'en' ? n.toFixed(dec) : n.toFixed(dec).replace('.', ','));
 
 /** Load data, with pull-to-refresh and an error message. */
 export function useLoad<T>(fn: () => Promise<T>, handle: (e: unknown) => string, deps: unknown[]) {
@@ -97,7 +101,7 @@ export function Inklapbaar({ t, text, regels }: { t: Theme; text: string; regels
       <Text style={{ color: t.text, marginTop: 2, lineHeight: 20 }} numberOfLines={open ? undefined : regels}>
         {text}
       </Text>
-      {lang && <Text style={{ color: t.accent, marginTop: 4, fontWeight: '600' }}>{open ? 'Minder tonen' : 'Meer tonen'}</Text>}
+      {lang && <Text style={{ color: t.accent, marginTop: 4, fontWeight: '600' }}>{open ? L('Minder tonen', 'Show less') : L('Meer tonen', 'Show more')}</Text>}
     </Pressable>
   );
 }

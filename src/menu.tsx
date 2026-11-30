@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Animated, BackHandler, Easing, Pressable, StyleSheet, View } from 'react-native';
+import { L } from './taal';
 import { Text, Theme } from './ui';
 
 export type MenuItem<K extends string> = { key: K; icoon: string; label: string; scheiding?: boolean };
@@ -92,7 +93,7 @@ export function Menu<K extends string>({
 
       <Pressable
         onPress={() => zet(!open)}
-        accessibilityLabel={open ? 'Menu sluiten' : 'Menu openen'}
+        accessibilityLabel={open ? L('Menu sluiten', 'Close menu') : L('Menu openen', 'Open menu')}
         style={({ pressed }) => ({
           position: 'absolute', left: 16, bottom: 14, width: 56, height: 56, borderRadius: 28,
           alignItems: 'center', justifyContent: 'center',

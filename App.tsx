@@ -13,7 +13,8 @@ import {
 } from 'react-native';
 import { useInsets } from './src/insets';
 import { lastSchool, login, logout, normalizeSchool, restoreSession, schoolExists, Session } from './src/auth';
-import { INFO_LABEL, Les, MagisterClient, SessionExpired } from './src/api';
+import { infoLabel, Les, MagisterClient, SessionExpired } from './src/api';
+import { L, locale, useTaalKeuze } from './src/taal';
 import { CijfersTab } from './src/cijfers';
 import { AfwezigheidTab } from './src/afwezigheid';
 import { Instellingen } from './src/instellingen';
@@ -28,7 +29,7 @@ import { wisCache } from './src/cache';
 import { werkWidgetBij } from './src/widget';
 import { useVertaling } from './src/vertaal';
 import {
-  DAGEN,
+  dagKort,
   datumLang,
   FontContext,
   Inklapbaar,
@@ -46,6 +47,8 @@ import {
 
 export default function App() {
   const keuze = useThema();
+  // Re-render everything when the app language changes.
+  useTaalKeuze();
   const t = themaVoor(keuze, useColorScheme() === 'dark');
   return (
     <>
@@ -116,10 +119,10 @@ function LoginScreen({ t, onLogin }: { t: Theme; onLogin: (s: Session) => void }
   const go = async () => {
     setError('');
     const host = normalizeSchool(school);
-    if (!host) return setError('Vul de naam van je school in zoals in de Magister-URL, bv. "mijnschool".');
+    if (!host) return setError(L('Vul de naam van je school in zoals in de Magister-URL, bv. "mijnschool".', "Enter your school's name as in the Magister URL, e.g. \"myschool\"."));
     setBusy(true);
     try {
-      if (!(await schoolExists(host))) throw new Error(`${host} bestaat niet. Klopt de schoolnaam?`);
+      if (!(await schoolExists(host))) throw new Error(L(`${host} bestaat niet. Klopt de schoolnaam?`, `${host} doesn't exist. Is the school name right?`));
       onLogin(await login(host));
     } catch (e: any) {
       setError(e?.message ?? String(e));
@@ -132,14 +135,14 @@ function LoginScreen({ t, onLogin }: { t: Theme; onLogin: (s: Session) => void }
     <Screen t={t}>
       <ScrollView contentContainerStyle={styles.loginWrap} keyboardShouldPersistTaps="handled">
         <Text style={[styles.h1, { color: t.text }]}>Schoolzaken</Text>
-        <Text style={[styles.p, { color: t.sub }]}>Rooster, huiswerk en cijfers uit Magister, maar dan snel.</Text>
+        <Text style={[styles.p, { color: t.sub }]}>{L('Rooster, huiswerk en cijfers uit Magister, maar dan snel.', 'Schedule, homework and grades from Magister, but fast.')}</Text>
 
-        <Text style={[styles.label, { color: t.text }]}>Je school</Text>
+        <Text style={[styles.label, { color: t.text }]}>{L('Je school', 'Your school')}</Text>
         <View style={[styles.inputRow, { backgroundColor: t.card, borderColor: t.line }]}>
           <TextInput
             value={school}
             onChangeText={setSchool}
-            placeholder="mijnschool"
+            placeholder={L('mijnschool', 'myschool')}
             placeholderTextColor={t.sub}
             autoCapitalize="none"
             autoCorrect={false}
@@ -158,17 +161,18 @@ function LoginScreen({ t, onLogin }: { t: Theme; onLogin: (s: Session) => void }
           {busy ? (
             <ActivityIndicator color={t.accentText} />
           ) : (
-            <Text style={[styles.buttonText, { color: t.accentText }]}>Inloggen via Magister</Text>
+            <Text style={[styles.buttonText, { color: t.accentText }]}>{L('Inloggen via Magister', 'Log in with Magister')}</Text>
           )}
         </Pressable>
         {!!error && <Text style={[styles.error, { color: t.bad }]}>{error}</Text>}
 
         <View style={[styles.note, { backgroundColor: t.card, borderColor: t.line }]}>
-          <Text style={[styles.noteTitle, { color: t.text }]}>🔒 Je wachtwoord blijft bij Magister</Text>
+          <Text style={[styles.noteTitle, { color: t.text }]}>🔒 {L('Je wachtwoord blijft bij Magister', 'Your password stays with Magister')}</Text>
           <Text style={[styles.noteText, { color: t.sub }]}>
-            Je logt in op de echte inlogpagina van Magister (accounts.magister.net), in je eigen browser. Deze app krijgt je
-            gebruikersnaam en wachtwoord nooit te zien, alleen een inlogtoken. Dat token blijft versleuteld op je telefoon. Er is
-            geen server tussen jou en Magister.
+            {L(
+              'Je logt in op de echte inlogpagina van Magister (accounts.magister.net), in je eigen browser. Deze app krijgt je gebruikersnaam en wachtwoord nooit te zien, alleen een inlogtoken. Dat token blijft versleuteld op je telefoon. Er is geen server tussen jou en Magister.',
+              'You log in on the real Magister login page (accounts.magister.net), in your own browser. This app never sees your username and password, only a login token. That token stays encrypted on your phone. There is no server between you and Magister.',
+            )}
           </Text>
         </View>
       </ScrollView>
@@ -178,13 +182,13 @@ function LoginScreen({ t, onLogin }: { t: Theme; onLogin: (s: Session) => void }
 
 // ---------- hoofdscherm met tabs ----------
 type Tab = 'rooster' | 'huiswerk' | 'cijfers' | 'afwezig' | 'examen';
-const MENU: MenuItem<Tab | 'instellingen'>[] = [
-  { key: 'rooster', icoon: '📅', label: 'Rooster' },
-  { key: 'huiswerk', icoon: '📚', label: 'Huiswerk' },
-  { key: 'cijfers', icoon: '📈', label: 'Cijfers' },
-  { key: 'afwezig', icoon: '🕒', label: 'Afwezigheid' },
-  { key: 'examen', icoon: '🎓', label: 'Examen' },
-  { key: 'instellingen', icoon: '⚙️', label: 'Instellingen', scheiding: true },
+const menu = (): MenuItem<Tab | 'instellingen'>[] => [
+  { key: 'rooster', icoon: '📅', label: L('Rooster', 'Schedule') },
+  { key: 'huiswerk', icoon: '📚', label: L('Huiswerk', 'Homework') },
+  { key: 'cijfers', icoon: '📈', label: L('Cijfers', 'Grades') },
+  { key: 'afwezig', icoon: '🕒', label: L('Afwezigheid', 'Absences') },
+  { key: 'examen', icoon: '🎓', label: L('Examen', 'Exams') },
+  { key: 'instellingen', icoon: '⚙️', label: L('Instellingen', 'Settings'), scheiding: true },
 ];
 
 function Main({ t, session, onLogout }: { t: Theme; session: Session; onLogout: () => void }) {
@@ -231,12 +235,15 @@ function Main({ t, session, onLogout }: { t: Theme; session: Session; onLogout: 
     <Screen t={t}>
       <View style={styles.flex}>
         <View style={styles.header}>
-          <Text style={[styles.h2, { color: t.text }]}>{naam ? `Hoi ${naam}` : ' '}</Text>
+          <Text style={[styles.h2, { color: t.text }]}>{naam ? L(`Hoi ${naam}`, `Hi ${naam}`) : ' '}</Text>
         </View>
         {verouderd != null && (
           <View style={{ marginHorizontal: 16, marginBottom: 8, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: t.warnBg }}>
             <Text style={{ color: t.warn, fontWeight: '600' }}>
-              Magister is niet bereikbaar · je ziet gegevens van {opgeslagenOp(verouderd)}
+              {L(
+                `Magister is niet bereikbaar · je ziet gegevens van ${opgeslagenOp(verouderd)}`,
+                `Magister can't be reached · showing data from ${opgeslagenOp(verouderd)}`,
+              )}
             </Text>
           </View>
         )}
@@ -264,7 +271,7 @@ function Main({ t, session, onLogout }: { t: Theme; session: Session; onLogout: 
 
         <Menu
           t={t}
-          items={MENU}
+          items={menu()}
           actief={instellingen ? 'instellingen' : tab}
           onKies={(k) => {
             if (k === 'instellingen') return setInstellingen(true);
@@ -280,8 +287,8 @@ function Main({ t, session, onLogout }: { t: Theme; session: Session; onLogout: 
 function opgeslagenOp(ms: number): string {
   const d = new Date(ms);
   const vandaag = new Date().toDateString() === d.toDateString();
-  const uur = d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
-  return vandaag ? `vandaag ${uur}` : `${d.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' })} ${uur}`;
+  const uur = d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  return vandaag ? `${L('vandaag', 'today')} ${uur}` : `${d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })} ${uur}`;
 }
 
 // ---------- huiswerk ----------
@@ -313,8 +320,8 @@ function HuiswerkTab({ t, client, handle }: TabProps) {
       keyExtractor={(l) => String(l.id)}
       contentContainerStyle={styles.list}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={t.accent} />}
-      ListHeaderComponent={<Text style={[styles.sectionNote, { color: t.sub }]}>Komende 3 weken</Text>}
-      ListEmptyComponent={!loading ? <Leeg t={t} text={error || 'Geen huiswerk gevonden 🎉'} isError={!!error} /> : undefined}
+      ListHeaderComponent={<Text style={[styles.sectionNote, { color: t.sub }]}>{L('Komende 3 weken', 'Next 3 weeks')}</Text>}
+      ListEmptyComponent={!loading ? <Leeg t={t} text={error || L('Geen huiswerk gevonden 🎉', 'No homework found 🎉')} isError={!!error} /> : undefined}
       renderItem={({ item, index }) => {
         const prev = data?.[index - 1];
         const nieuweDag = !prev || startVanDag(prev.start).getTime() !== startVanDag(item.start).getTime();
@@ -345,12 +352,12 @@ function HuiswerkTab({ t, client, handle }: TabProps) {
                     },
                   ]}
                 >
-                  {INFO_LABEL[item.infoType] ?? 'Info'}
+                  {infoLabel(item.infoType)}
                   {item.afgerond ? ' ✓' : ''}
                 </Text>
               </View>
               <Text style={{ color: t.sub, marginTop: 2, marginBottom: 6 }}>
-                {DAGEN[item.start.getDay()]} · {item.lesuur ? `${item.lesuur}e uur` : tijd(item.start)}
+                {dagKort(item.start.getDay())} · {item.lesuur ? L(`${item.lesuur}e uur`, `period ${item.lesuur}`) : tijd(item.start)}
               </Text>
               <HuiswerkTekst t={t} tekst={item.huiswerk} />
             </View>

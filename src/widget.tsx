@@ -12,6 +12,7 @@ import { restoreSession } from './auth';
 import { dagRijen, Rij, tussenuurTekst, uitvalTekst } from './dag';
 import { lees, naOpslaan } from './cache';
 import { log } from './log';
+import { herlaadTaal, L, locale } from './taal';
 import { widgetThemas } from './thema';
 import { Theme } from './ui';
 
@@ -20,8 +21,6 @@ export const WIDGET = 'Rooster';
 type Kleur = `#${string}`;
 const k = (c: string) => c as Kleur;
 
-const DAG_NAMEN = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'];
-const MAANDEN = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 const dagStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
@@ -30,7 +29,7 @@ type Inhoud = { soort: 'leeg'; tekst: string } | { soort: 'dag'; titel: string; 
 /** Today if a lesson is still to come, otherwise the next day with lessons in the stored weeks. */
 async function bepaalInhoud(): Promise<Inhoud> {
   const c = await lees<Les[]>('lessen');
-  if (!c) return { soort: 'leeg', tekst: 'Open Schoolzaken om je rooster op te halen' };
+  if (!c) return { soort: 'leeg', tekst: L('Open Schoolzaken om je rooster op te halen', 'Open Schoolzaken to fetch your schedule') };
   const nu = new Date();
   const vandaag = dagStart(nu).getTime();
   const perDag = new Map<number, Les[]>();
@@ -43,19 +42,20 @@ async function bepaalInhoud(): Promise<Inhoud> {
   const dagen = [...perDag.keys()].sort((a, b) => a - b);
   // Today counts only while a lesson is still going or to come.
   const dag = dagen.find((d) => d > vandaag || perDag.get(d)!.some((l) => new Date(l.einde).getTime() > nu.getTime()));
-  if (dag == null) return { soort: 'leeg', tekst: 'Geen lessen meer in de opgeslagen weken' };
+  if (dag == null) return { soort: 'leeg', tekst: L('Geen lessen meer in de opgeslagen weken', 'No more lessons in the stored weeks') };
 
   const d = new Date(dag);
   const morgen = dagStart(new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() + 1)).getTime();
+  const weekdag = d.toLocaleDateString(locale(), { weekday: 'long' });
   const naam =
     dag === vandaag
-      ? 'Vandaag'
+      ? L('Vandaag', 'Today')
       : dag === morgen
-        ? 'Morgen'
-        : DAG_NAMEN[d.getDay()][0].toUpperCase() + DAG_NAMEN[d.getDay()].slice(1);
+        ? L('Morgen', 'Tomorrow')
+        : weekdag.charAt(0).toUpperCase() + weekdag.slice(1);
   return {
     soort: 'dag',
-    titel: `${naam} · ${d.getDate()} ${MAANDEN[d.getMonth()]}`,
+    titel: `${naam} · ${d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }).replace('.', '')}`,
     lessen: perDag.get(dag)!.sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime()),
     bijgewerkt: c.tijd,
     nu: nu.getTime(),
@@ -123,13 +123,13 @@ function LesRij({ t, l, actief }: { t: Theme; l: Les; actief: boolean }) {
           <TextWidget text={sub} maxLines={1} truncate="END" style={{ fontSize: 12, color: k(t.sub) }} />
         </FlexWidget>
         {l.vervallen ? (
-          <Label tekst="Vervalt" kleur={t.bad} achter={t.badBg} />
+          <Label tekst={L('Vervalt', 'Cancelled')} kleur={t.bad} achter={t.badBg} />
         ) : l.gewijzigd ? (
-          <Label tekst="Gewijzigd" kleur={t.warn} achter={t.warnBg} />
+          <Label tekst={L('Gewijzigd', 'Changed')} kleur={t.warn} achter={t.warnBg} />
         ) : toets ? (
-          <Label tekst="Toets" kleur={t.bad} achter={t.badBg} />
+          <Label tekst={L('Toets', 'Test')} kleur={t.bad} achter={t.badBg} />
         ) : l.infoType > 0 && l.huiswerk ? (
-          <Label tekst="Huiswerk" kleur={t.accent} achter={t.accentBg} />
+          <Label tekst={L('Huiswerk', 'Homework')} kleur={t.accent} achter={t.accentBg} />
         ) : null}
       </FlexWidget>
     </FlexWidget>
@@ -143,7 +143,7 @@ function GatRij({ t, r }: { t: Theme; r: Exclude<Rij, { soort: 'les' }> }) {
       <FlexWidget clickAction="OPEN_APP" style={{ width: 'match_parent', paddingBottom: 6 }}>
         <FlexWidget style={{ width: 'match_parent', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10 }}>
           <TextWidget text="☕" style={{ fontSize: 12, width: 34, textAlign: 'center', color: k(t.sub) }} />
-          <TextWidget text={`Pauze · ${r.minuten} min`} style={{ fontSize: 12, color: k(t.sub), marginLeft: 10 }} />
+          <TextWidget text={`${L('Pauze', 'Break')} · ${r.minuten} min`} style={{ fontSize: 12, color: k(t.sub), marginLeft: 10 }} />
           <FlexWidget style={{ flex: 1, height: 1, backgroundColor: k(t.line), marginLeft: 10 }} />
         </FlexWidget>
       </FlexWidget>
@@ -176,7 +176,7 @@ function GatRij({ t, r }: { t: Theme; r: Exclude<Rij, { soort: 'les' }> }) {
 }
 
 function RoosterWidget({ t, inhoud }: { t: Theme; inhoud: Inhoud }) {
-  const kop = inhoud.soort === 'dag' ? inhoud.titel : 'Rooster';
+  const kop = inhoud.soort === 'dag' ? inhoud.titel : L('Rooster', 'Schedule');
   // The lesson that is going on now, or the first one still to come.
   const actief =
     inhoud.soort === 'dag' ? inhoud.lessen.find((l) => !l.vervallen && new Date(l.einde).getTime() > inhoud.nu)?.id : undefined;
@@ -199,7 +199,7 @@ function RoosterWidget({ t, inhoud }: { t: Theme; inhoud: Inhoud }) {
           <TextWidget text={kop} maxLines={1} style={{ fontSize: 16, fontWeight: '700', color: k(t.text) }} />
         </FlexWidget>
         {inhoud.soort === 'dag' && (
-          <TextWidget text={`bijgewerkt ${hhmm(new Date(inhoud.bijgewerkt))}`} style={{ fontSize: 11, color: k(t.sub) }} />
+          <TextWidget text={`${L('bijgewerkt', 'updated')} ${hhmm(new Date(inhoud.bijgewerkt))}`} style={{ fontSize: 11, color: k(t.sub) }} />
         )}
       </FlexWidget>
       {inhoud.soort === 'leeg' ? (
@@ -220,6 +220,8 @@ function RoosterWidget({ t, inhoud }: { t: Theme; inhoud: Inhoud }) {
 }
 
 async function teken() {
+  // The widget may run apart from the app: pick up the current language choice.
+  herlaadTaal();
   const inhoud = await bepaalInhoud();
   const t = widgetThemas();
   return { light: <RoosterWidget t={t.light} inhoud={inhoud} />, dark: <RoosterWidget t={t.dark} inhoud={inhoud} /> };
