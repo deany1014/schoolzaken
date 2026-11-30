@@ -19,6 +19,8 @@ import { CijfersTab } from './src/cijfers';
 import { AfwezigheidTab } from './src/afwezigheid';
 import { Instellingen } from './src/instellingen';
 import { RoosterTab } from './src/rooster';
+import { ExamenTab } from './src/examenscherm';
+import { wisExamen } from './src/examen';
 import { Menu, MenuItem } from './src/menu';
 import * as Notifications from 'expo-notifications';
 import { meldingenUit } from './src/meldingen';
@@ -64,6 +66,7 @@ function Root({ t }: { t: Theme }) {
   const doLogout = useCallback(async () => {
     await meldingenUit().catch(() => {});
     wisCache();
+    await wisExamen().catch(() => {});
     await logout();
     werkWidgetBij();
     setSession(null);
@@ -160,12 +163,13 @@ function LoginScreen({ t, onLogin }: { t: Theme; onLogin: (s: Session) => void }
 }
 
 // ---------- hoofdscherm met tabs ----------
-type Tab = 'rooster' | 'huiswerk' | 'cijfers' | 'afwezig';
+type Tab = 'rooster' | 'huiswerk' | 'cijfers' | 'afwezig' | 'examen';
 const MENU: MenuItem<Tab | 'instellingen'>[] = [
   { key: 'rooster', icoon: '📅', label: 'Rooster' },
   { key: 'huiswerk', icoon: '📚', label: 'Huiswerk' },
   { key: 'cijfers', icoon: '📈', label: 'Cijfers' },
   { key: 'afwezig', icoon: '🕒', label: 'Afwezigheid' },
+  { key: 'examen', icoon: '🎓', label: 'Examen' },
   { key: 'instellingen', icoon: '⚙️', label: 'Instellingen', scheiding: true },
 ];
 
@@ -239,6 +243,7 @@ function Main({ t, session, onLogout }: { t: Theme; session: Session; onLogout: 
               {tab === 'huiswerk' && <HuiswerkTab t={t} client={client} handle={handle} />}
               {tab === 'cijfers' && <CijfersTab t={t} client={client} handle={handle} />}
               {tab === 'afwezig' && <AfwezigheidTab t={t} client={client} handle={handle} />}
+              {tab === 'examen' && <ExamenTab t={t} client={client} handle={handle} />}
             </>
           )}
         </View>

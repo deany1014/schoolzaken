@@ -7,6 +7,7 @@ Een kleine, snelle app voor je **rooster**, **huiswerk**, **cijfers** en **afwez
 - **Cijfers**: je laatste cijfers en een cijferoverzicht als tabel (per PTA/periode, in landschap op volledig scherm)
 - **Cijfercalculator** per vak: wat moet je halen voor een bepaald gemiddelde, en een grafiek waarover je sleept om te zien wat elk cijfer met je gemiddelde doet
 - **Afwezigheid**: te laat, ziek, absent, geoorloofd of niet
+- **Examen** (vmbo, havo, vwo): aftellen naar je eerste examen, het examenrooster van 2027 voor je eigen vakken, een slaag-zakcheck met je SE-cijfers uit Magister, en per vak wat je op je CE moet halen, oefenexamens en de syllabus
 - **Meldingen** als een les vervalt of verandert, of als er een nieuw cijfer is (zelf aan te zetten, cijfer in de melding tonen is optioneel)
 - **Widget** voor je startscherm met de lessen van vandaag (of de volgende schooldag), tik erop om de app te openen
 - **Werkt ook als Magister plat ligt**: je rooster (deze en volgende week), cijfers en afwezigheid blijven zichtbaar
@@ -31,7 +32,8 @@ Daarna moet je maar hopen dat de maker er niets mee doet. Deze app werkt anders:
 Google-backup. Daarnaast een kopie van je rooster (deze en volgende week), cijfers en
 afwezigheid in de afgeschermde opslag van de app, zodat de app ook werkt als Magister plat
 ligt. Andere apps kunnen daar niet bij, er wordt geen backup van gemaakt en bij uitloggen
-wordt alles gewist ([`src/cache.ts`](src/cache.ts)).
+wordt alles gewist ([`src/cache.ts`](src/cache.ts)). Je examenvakken en de CE-cijfers die je zelf
+invult staan ook in `expo-secure-store` en worden bij uitloggen gewist.
 
 **Meldingen zonder server:** als je meldingen aanzet, laat Android de app ongeveer elk kwartier
 zelf bij Magister kijken ([`src/meldingen.ts`](src/meldingen.ts)). Om te weten wat nieuw is,
