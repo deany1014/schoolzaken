@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { BackHandler, Linking, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Linking, Pressable, ScrollView, Share, Switch, Text, View } from 'react-native';
 import { getAppInfo } from '../modules/insets';
 import type { MagisterClient } from './api';
 import { log, logs, logsAlsTekst, wisLogs } from './log';
+import { controleer, laatsteControle, leesInstellingen, MeldInstellingen, testMelding, vraagToestemming, zetInstellingen } from './meldingen';
 import { styles, Theme } from './ui';
 
 const REPO = 'https://github.com/deany1014/schoolzaken';
@@ -88,6 +89,9 @@ export function Instellingen({
         <Knop t={t} label="Broncode op GitHub" onPress={() => Linking.openURL(REPO)} />
       </View>
 
+      <Text style={[styles.sectie, { color: t.sub }]}>Meldingen</Text>
+      <MeldingenKaart t={t} />
+
       <Text style={[styles.sectie, { color: t.sub }]}>Probleemoplossing</Text>
       <View style={kaart}>
         <Knop t={t} label="Logs bekijken" onPress={() => setToonLogs(true)} />
@@ -97,7 +101,8 @@ export function Instellingen({
       <View style={[styles.card, { backgroundColor: t.card, borderColor: t.line }]}>
         <Text style={{ color: t.sub, lineHeight: 20 }}>
           Je logt in op de echte inlogpagina van Magister; deze app ziet je wachtwoord nooit. Alleen een inlogtoken wordt versleuteld
-          op je telefoon bewaard. De app praat rechtstreeks met {schoolHost}, zonder server ertussen, en kan in Magister alleen
+          op je telefoon bewaard. Zodat de app ook werkt als Magister plat ligt, staat er een kopie van je rooster (deze en
+          volgende week), cijfers en afwezigheid in de afgeschermde opslag van de app; bij uitloggen wordt die gewist. De app praat rechtstreeks met {schoolHost}, zonder server ertussen, en kan in Magister alleen
           lezen, niets wijzigen. Voor de updatecheck wordt alleen het nieuwste versienummer bij GitHub opgevraagd.
         </Text>
       </View>
@@ -166,5 +171,94 @@ function LogsScherm({ t, onClose }: { t: Theme; onClose: () => void }) {
         </View>
       ))}
     </ScrollView>
+  );
+}
+
+function MeldingenKaart({ t }: { t: Theme }) {
+  const [inst, setInst] = useState<MeldInstellingen | null>(null);
+  const [laatst, setLaatst] = useState<string | null>(null);
+  const [bezig, setBezig] = useState(false);
+  const [melding, setMelding] = useState('');
+
+  useEffect(() => {
+    leesInstellingen().then(setInst);
+    laatsteControle().then(setLaatst);
+  }, []);
+
+  const wijzig = async (nieuw: MeldInstellingen) => {
+    setMelding('');
+    const aanGezet = (nieuw.uitval && !inst?.uitval) || (nieuw.cijfers && !inst?.cijfers);
+    if (aanGezet && !(await vraagToestemming())) {
+      setMelding('Je hebt meldingen voor Schoolzaken uitgezet. Zet ze aan in de Android-instellingen van de app.');
+      return;
+    }
+    setInst(nieuw);
+    setBezig(true);
+    try {
+      await zetInstellingen(nieuw);
+    } catch (e: any) {
+      log(`Meldingen instellen mislukt: ${e?.message ?? e}`, true);
+      setMelding('Er ging iets mis, kijk in de logs.');
+    } finally {
+      setBezig(false);
+      setLaatst(await laatsteControle());
+    }
+  };
+
+  if (!inst) return <ActivityIndicator color={t.accent} />;
+  const kaart = [styles.card, { backgroundColor: t.card, borderColor: t.line, paddingVertical: 4 }];
+  const aan = inst.uitval || inst.cijfers;
+
+  return (
+    <View style={kaart}>
+      <Schakel t={t} label="Les vervalt of verandert" uitleg="Voor de komende 7 dagen" waarde={inst.uitval} onChange={(v) => wijzig({ ...inst, uitval: v })} />
+      <Schakel t={t} label="Nieuw cijfer" waarde={inst.cijfers} onChange={(v) => wijzig({ ...inst, cijfers: v })} />
+      {inst.cijfers && (
+        <Schakel
+          t={t}
+          label="Cijfer in de melding tonen"
+          uitleg="Uit: alleen het vak, handig als iemand meekijkt"
+          waarde={inst.cijferTonen}
+          onChange={(v) => wijzig({ ...inst, cijferTonen: v })}
+        />
+      )}
+      {aan && (
+        <>
+          <Text style={{ color: t.sub, fontSize: 12, lineHeight: 17, paddingVertical: 8 }}>
+            Android laat de app ongeveer elk kwartier kijken, met batterijbesparing soms minder vaak. Er is geen server: je telefoon vraagt
+            het zelf aan Magister.
+          </Text>
+          <Text style={{ color: t.sub, fontSize: 12 }}>Laatst gekeken: {bezig ? 'bezig…' : laatst ?? 'nog niet'}</Text>
+          <View style={[styles.row, { gap: 16 }]}>
+            <Knop
+              t={t}
+              label="Nu controleren"
+              onPress={async () => {
+                setBezig(true);
+                await controleer();
+                setLaatst(await laatsteControle());
+                setBezig(false);
+              }}
+            />
+            <Knop t={t} label="Testmelding" onPress={() => testMelding()} />
+          </View>
+        </>
+      )}
+      {!!melding && <Text style={{ color: t.bad, paddingBottom: 8 }}>{melding}</Text>}
+    </View>
+  );
+}
+
+function Schakel({
+  t, label, uitleg, waarde, onChange,
+}: { t: Theme; label: string; uitleg?: string; waarde: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <View style={[styles.row, { paddingVertical: 8 }]}>
+      <View style={styles.flex}>
+        <Text style={{ color: t.text, fontWeight: '600' }}>{label}</Text>
+        {!!uitleg && <Text style={{ color: t.sub, fontSize: 12 }}>{uitleg}</Text>}
+      </View>
+      <Switch value={waarde} onValueChange={onChange} trackColor={{ true: t.accent, false: t.line }} thumbColor={waarde ? '#FFFFFF' : t.sub} />
+    </View>
   );
 }

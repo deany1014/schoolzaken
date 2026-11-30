@@ -2,7 +2,8 @@
  * Alleen-lezen toegang tot de Magister API van je school.
  * Deze app schrijft nooit iets naar Magister.
  */
-import { ensureFresh, Session } from './auth';
+import { ensureFresh, Session, TokenGeweigerd } from './auth';
+import { bewaar, lees } from './cache';
 import { log, maskeer, vorm } from './log';
 
 export class SessionExpired extends Error {}
@@ -25,6 +26,7 @@ export type Les = {
 };
 
 export type Cijfer = {
+  kolomId: number;
   vak: string;
   vakCode: string;
   omschrijving: string;
@@ -45,6 +47,16 @@ export const INFO_LABEL: Record<number, string> = {
   7: 'Aantekening',
 };
 
+const tijdstip = (d: Date) => new Date(d).getTime();
+
+/** This week and next week (Monday 00:00 up to two weeks later): the lessons kept offline. */
+function lesVenster(): [number, number] {
+  const nu = new Date();
+  const maandag = new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() - ((nu.getDay() + 6) % 7));
+  return [maandag.getTime(), new Date(maandag.getFullYear(), maandag.getMonth(), maandag.getDate() + 14).getTime()];
+}
+const eindVanDag = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+
 /** Houdt de sessie bij en ververst tokens automatisch. */
 export class MagisterClient {
   private persoonId: number | null = null;
@@ -53,6 +65,45 @@ export class MagisterClient {
     private onSession: (s: Session) => void,
   ) {}
 
+  // ---------- offline ----------
+
+  /** null = live data; a timestamp = Magister unreachable, showing the copy from that moment. */
+  verouderd: number | null = null;
+  private luisteraars = new Set<(v: number | null) => void>();
+  onVerouderd(cb: (v: number | null) => void): () => void {
+    this.luisteraars.add(cb);
+    return () => {
+      this.luisteraars.delete(cb);
+    };
+  }
+  private zetVerouderd(v: number | null) {
+    if (v === this.verouderd) return;
+    this.verouderd = v;
+    this.luisteraars.forEach((cb) => cb(v));
+  }
+
+  /** Fetch live and keep a copy; when Magister can't be reached, return the copy instead. */
+  private async metCache<T>(sleutel: string, haal: () => Promise<T>, gebruik?: (oud: T) => T): Promise<T> {
+    try {
+      const data = await haal();
+      bewaar(sleutel, data);
+      this.zetVerouderd(null);
+      return data;
+    } catch (e) {
+      if (e instanceof SessionExpired) throw e;
+      const c = await lees<T>(sleutel);
+      if (!c) throw e;
+      log(`Offline: ${sleutel} uit opgeslagen kopie`);
+      this.zetVerouderd(c.tijd);
+      return gebruik ? gebruik(c.data) : c.data;
+    }
+  }
+
+  /** Name from the stored copy, so the header isn't empty while Magister loads (or is down). */
+  async naamUitCache(): Promise<string> {
+    return (await lees<{ id: number; roepnaam: string }>('account'))?.data.roepnaam ?? '';
+  }
+
   private async get<T>(path: string): Promise<T> {
     const naam = maskeer(path.split('?')[0]);
     try {
@@ -60,7 +111,8 @@ export class MagisterClient {
       this.onSession(this.session);
     } catch (e: any) {
       log(`Token verversen mislukt: ${e?.message ?? e}`, true);
-      throw new SessionExpired('Je sessie is verlopen, log opnieuw in');
+      if (e instanceof TokenGeweigerd) throw new SessionExpired('Je sessie is verlopen, log opnieuw in');
+      throw new Error('Magister is even niet bereikbaar. Probeer het later opnieuw.');
     }
     const t0 = Date.now();
     let res: Response;
@@ -76,6 +128,8 @@ export class MagisterClient {
     if (!res.ok) {
       log(`GET ${naam} → ${res.status} (${ms} ms)`, true);
       if (res.status === 401) throw new SessionExpired('Je sessie is verlopen, log opnieuw in');
+      if (res.status >= 500)
+        throw new Error(`Magister is even niet bereikbaar (fout ${res.status}), waarschijnlijk onderhoud. Probeer het later opnieuw.`);
       throw new Error(`Magister gaf fout ${res.status} op ${naam}`);
     }
     const data = await res.json();
@@ -84,9 +138,12 @@ export class MagisterClient {
   }
 
   async naam(): Promise<string> {
-    const acc = await this.get<any>('account');
-    this.persoonId = acc?.Persoon?.Id ?? null;
-    return acc?.Persoon?.Roepnaam ?? '';
+    const acc = await this.metCache('account', async () => {
+      const a = await this.get<any>('account');
+      return { id: (a?.Persoon?.Id ?? null) as number | null, roepnaam: (a?.Persoon?.Roepnaam ?? '') as string };
+    });
+    this.persoonId = acc.id;
+    return acc.roepnaam;
   }
 
   private async pid(): Promise<number> {
@@ -95,8 +152,39 @@ export class MagisterClient {
     return this.persoonId;
   }
 
-  /** Rooster + huiswerk tussen twee datums (inclusief). */
+  /** Rooster + huiswerk tussen twee datums (inclusief). Deze en volgende week blijven offline bewaard. */
   async afspraken(van: Date, tot: Date): Promise<Les[]> {
+    const vanT = van.getTime();
+    const totT = eindVanDag(tot);
+    try {
+      const lessen = await this.haalAfspraken(van, tot);
+      this.bewaarLessen(vanT, totT, lessen);
+      this.zetVerouderd(null);
+      return lessen;
+    } catch (e) {
+      if (e instanceof SessionExpired) throw e;
+      const [ws, we] = lesVenster();
+      const c = await lees<Les[]>('lessen');
+      // Only answer from the copy when the asked period lies (partly) in the stored weeks.
+      if (!c || totT <= ws || vanT >= we) throw e;
+      log('Offline: rooster uit opgeslagen kopie');
+      this.zetVerouderd(c.tijd);
+      return c.data.filter((l) => tijdstip(l.start) >= vanT && tijdstip(l.start) < totT);
+    }
+  }
+
+  /** Replace the stored lessons of the fetched period, keep only this week and next week. */
+  private async bewaarLessen(vanT: number, totT: number, lessen: Les[]) {
+    const [ws, we] = lesVenster();
+    if (totT <= ws || vanT >= we) return;
+    const binnen = (l: Les) => tijdstip(l.start) >= ws && tijdstip(l.start) < we;
+    const oud = (await lees<Les[]>('lessen'))?.data ?? [];
+    const blijft = oud.filter((l) => binnen(l) && !(tijdstip(l.start) >= vanT && tijdstip(l.start) < totT));
+    const alles = [...blijft, ...lessen.filter(binnen)].sort((a, b) => tijdstip(a.start) - tijdstip(b.start));
+    await bewaar('lessen', alles);
+  }
+
+  private async haalAfspraken(van: Date, tot: Date): Promise<Les[]> {
     const id = await this.pid();
     const data = await this.get<any>(`personen/${id}/afspraken?van=${ymd(van)}&tot=${ymd(tot)}`);
     const items: any[] = data?.Items ?? data?.items ?? [];
@@ -127,6 +215,10 @@ export class MagisterClient {
   }
 
   async laatsteCijfers(): Promise<Cijfer[]> {
+    return this.metCache('cijfers-laatste', () => this.haalLaatsteCijfers());
+  }
+
+  private async haalLaatsteCijfers(): Promise<Cijfer[]> {
     const id = await this.pid();
     const data = await this.get<any>(`personen/${id}/cijfers/laatste?top=50&skip=0`);
     const items: any[] = data?.items ?? data?.Items ?? [];
@@ -134,6 +226,7 @@ export class MagisterClient {
       const vak = c.vak ?? c.Vak ?? {};
       const datum = c.ingevoerdOp ?? c.IngevoerdOp ?? c.behaaldOp;
       return {
+        kolomId: c.kolomId ?? c.KolomId ?? 0,
         vak: vak.omschrijving ?? vak.Omschrijving ?? vak.code ?? '',
         vakCode: (vak.code ?? vak.Code ?? '').toUpperCase(),
         omschrijving: c.omschrijving ?? c.Omschrijving ?? '',
@@ -149,6 +242,13 @@ export class MagisterClient {
   /** Alle inschrijvingen (één per schooljaar), oudste eerst. */
   async aanmeldingen(): Promise<Aanmelding[]> {
     if (this.aanmeldingenCache) return this.aanmeldingenCache;
+    const items = await this.metCache('aanmeldingen', () => this.haalAanmeldingen());
+    if (this.verouderd == null) this.aanmeldingenCache = items;
+    return items;
+  }
+  private aanmeldingenCache: Aanmelding[] | null = null;
+
+  private async haalAanmeldingen(): Promise<Aanmelding[]> {
     const id = await this.pid();
     const data = await this.get<any>(`personen/${id}/aanmeldingen?begin=2000-01-01&einde=2100-01-01`);
     const items: Aanmelding[] = (data?.Items ?? data?.items ?? []).map((a: any): Aanmelding => ({
@@ -160,10 +260,8 @@ export class MagisterClient {
     }));
     if (!items.length) throw new Error('Geen inschrijving gevonden');
     items.sort((x, y) => x.begin.getTime() - y.begin.getTime());
-    this.aanmeldingenCache = items;
     return items;
   }
-  private aanmeldingenCache: Aanmelding[] | null = null;
 
   /** De huidige inschrijving (dit schooljaar). */
   async aanmelding(): Promise<Aanmelding> {
@@ -177,6 +275,10 @@ export class MagisterClient {
    * van vorig jaar in de vorige inschrijving staan. Bij dezelfde kolom wint het nieuwste jaar.
    */
   async cijferOverzicht(): Promise<OverzichtCijfer[]> {
+    return this.metCache('cijferoverzicht', () => this.haalCijferOverzicht());
+  }
+
+  private async haalCijferOverzicht(): Promise<OverzichtCijfer[]> {
     const id = await this.pid();
     const huidig = await this.aanmelding();
     const jaren = (await this.aanmeldingen()).filter((a) => a.begin.getTime() <= huidig.begin.getTime());
@@ -233,19 +335,47 @@ export class MagisterClient {
   async kolomInfo(kolomId: number, aanmeldingId: number): Promise<KolomInfo> {
     const cached = this.kolomCache.get(kolomId);
     if (cached) return cached;
-    const id = await this.pid();
-    const k = await this.get<any>(`personen/${id}/aanmeldingen/${aanmeldingId}/cijfers/extracijferkolominfo/${kolomId}`);
-    const info: KolomInfo = {
-      weging: Number(k?.Weging ?? k?.weging ?? 0) || 0,
-      omschrijving: k?.WerkInformatieOmschrijving || k?.KolomOmschrijving || '',
-    };
+    // Weights rarely change: keep all of them in one stored list, so the calculator works offline.
+    this.opgeslagenKolommen ??= lees<Record<string, KolomInfo>>('kolominfo').then((c) => c?.data ?? {});
+    const opgeslagen = await this.opgeslagenKolommen;
+    let info: KolomInfo;
+    try {
+      const id = await this.pid();
+      const k = await this.get<any>(`personen/${id}/aanmeldingen/${aanmeldingId}/cijfers/extracijferkolominfo/${kolomId}`);
+      info = {
+        weging: Number(k?.Weging ?? k?.weging ?? 0) || 0,
+        omschrijving: k?.WerkInformatieOmschrijving || k?.KolomOmschrijving || '',
+      };
+      opgeslagen[kolomId] = info;
+      this.kolomOpslaan();
+    } catch (e) {
+      if (e instanceof SessionExpired || !opgeslagen[kolomId]) throw e;
+      info = opgeslagen[kolomId];
+    }
     this.kolomCache.set(kolomId, info);
     return info;
   }
   private kolomCache = new Map<number, KolomInfo>();
+  private opgeslagenKolommen: Promise<Record<string, KolomInfo>> | null = null;
+  private kolomTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The calculator asks for many columns at once: write the list once, shortly after. */
+  private kolomOpslaan() {
+    if (this.kolomTimer) clearTimeout(this.kolomTimer);
+    this.kolomTimer = setTimeout(async () => {
+      if (this.opgeslagenKolommen) bewaar('kolominfo', await this.opgeslagenKolommen);
+    }, 1000);
+  }
 
   /** Absenties (te laat, ziek, absent ...) tussen twee datums. */
   async absenties(van: Date, tot: Date): Promise<Absentie[]> {
+    const vanT = van.getTime();
+    const totT = eindVanDag(tot);
+    return this.metCache('absenties', () => this.haalAbsenties(van, tot), (oud) =>
+      oud.filter((a) => tijdstip(a.start) >= vanT && tijdstip(a.start) < totT),
+    );
+  }
+
+  private async haalAbsenties(van: Date, tot: Date): Promise<Absentie[]> {
     const id = await this.pid();
     const data = await this.get<any>(`personen/${id}/absenties?van=${ymd(van)}&tot=${ymd(tot)}`);
     const items: any[] = data?.Items ?? data?.items ?? [];

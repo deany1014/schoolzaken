@@ -83,17 +83,28 @@ function parseRedirect(url: string): Record<string, string> {
   return params;
 }
 
+/** Magister rejected the token (expired/revoked): the user really has to log in again. */
+export class TokenGeweigerd extends Error {}
+
 async function tokenRequest(body: Record<string, string>) {
-  const res = await fetch(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-    body: Object.entries(body)
-      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
-      .join('&'),
-  });
+  let res: Response;
+  try {
+    res = await fetch(TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: Object.entries(body)
+        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+        .join('&'),
+    });
+  } catch {
+    throw new Error('Geen verbinding met Magister');
+  }
   const json = await res.json().catch(() => ({}));
   if (!res.ok || !json.access_token) {
-    throw new Error(json.error_description || json.error || `Token-aanvraag mislukt (${res.status})`);
+    const tekst = json.error_description || json.error || `Token-aanvraag mislukt (${res.status})`;
+    // 400/401 (invalid_grant e.d.) = token is dead. 5xx or anything else = Magister is having a moment.
+    if (res.status === 400 || res.status === 401) throw new TokenGeweigerd(tekst);
+    throw new Error(tekst);
   }
   return json as { access_token: string; refresh_token?: string; expires_in?: number };
 }
@@ -157,7 +168,26 @@ export async function login(schoolHost: string): Promise<Session> {
     refreshToken: tok.refresh_token,
   };
   await saveSession(session);
+  actief = session;
   return session;
+}
+
+// Newest session in this JS runtime. The app and the background check each have their own runtime,
+// so before refreshing we always read the newest refresh token from storage as well.
+let actief: Session | null = null;
+let bezig: Promise<Session> | null = null;
+
+/** Refresh exactly once at a time; everyone waiting gets the same new session. */
+function ververs(schoolHost: string, fallback: string): Promise<Session> {
+  if (!bezig) {
+    bezig = (async () => {
+      const opgeslagen = await SecureStore.getItemAsync(KEY_REFRESH);
+      return refresh(schoolHost, opgeslagen || fallback);
+    })().finally(() => {
+      bezig = null;
+    });
+  }
+  return bezig;
 }
 
 async function refresh(schoolHost: string, refreshToken: string): Promise<Session> {
@@ -174,6 +204,7 @@ async function refresh(schoolHost: string, refreshToken: string): Promise<Sessio
     refreshToken: tok.refresh_token ?? refreshToken,
   };
   await saveSession(session);
+  actief = session;
   return session;
 }
 
@@ -184,17 +215,22 @@ export async function restoreSession(): Promise<Session | null> {
     SecureStore.getItemAsync(KEY_SCHOOL),
   ]);
   if (!rt || !host) return null;
+  if (actief && actief.schoolHost === host && Date.now() < actief.expiresAt - 60_000) return actief;
   try {
-    return await refresh(host, rt);
-  } catch {
-    return null;
+    return await ververs(host, rt);
+  } catch (e) {
+    if (e instanceof TokenGeweigerd) return null;
+    // Magister or the internet is down: stay logged in, every request tries to refresh again
+    // and the app shows the cached data meanwhile.
+    return { schoolHost: host, accessToken: '', expiresAt: 0, refreshToken: rt };
   }
 }
 
 /** Geeft een geldige sessie terug, ververst de access token als die bijna verloopt. */
 export async function ensureFresh(s: Session): Promise<Session> {
+  if (actief && actief.schoolHost === s.schoolHost && actief.expiresAt > s.expiresAt) s = actief;
   if (Date.now() < s.expiresAt - 60_000) return s;
-  return refresh(s.schoolHost, s.refreshToken);
+  return ververs(s.schoolHost, s.refreshToken);
 }
 
 export async function lastSchool(): Promise<string | null> {
@@ -202,5 +238,6 @@ export async function lastSchool(): Promise<string | null> {
 }
 
 export async function logout() {
+  actief = null;
   await SecureStore.deleteItemAsync(KEY_REFRESH);
 }

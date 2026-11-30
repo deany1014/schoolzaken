@@ -7,6 +7,8 @@ Een kleine, snelle app voor je **rooster**, **huiswerk**, **cijfers** en **afwez
 - **Cijfers**: je laatste cijfers en een cijferoverzicht als tabel (per PTA/periode, in landschap op volledig scherm)
 - **Cijfercalculator** per vak: wat moet je halen voor een bepaald gemiddelde, en een grafiek waarover je sleept om te zien wat elk cijfer met je gemiddelde doet
 - **Afwezigheid**: te laat, ziek, absent, geoorloofd of niet
+- **Meldingen** als een les vervalt of verandert, of als er een nieuw cijfer is (zelf aan te zetten, cijfer in de melding tonen is optioneel)
+- **Werkt ook als Magister plat ligt**: je rooster (deze en volgende week), cijfers en afwezigheid blijven zichtbaar
 - **Instellingen**: app-versie, een check of er een nieuwe versie is, en logs (zonder cijfers of namen) om problemen te melden
 De app is alleen-lezen: hij verandert nooit iets in Magister.
 
@@ -23,11 +25,21 @@ Daarna moet je maar hopen dat de maker er niets mee doet. Deze app werkt anders:
 4. Magister stuurt een eenmalige code terug naar de app. De app ruilt die code om voor een token.
    Dat is standaard OAuth 2.0 met PKCE.
 
-**Wat er op je telefoon wordt bewaard:** alleen de refresh token en je schoolnaam, in
+**Wat er op je telefoon wordt bewaard:** de refresh token en je schoolnaam, in
 `expo-secure-store`. Dat is versleuteld met de Android Keystore en staat niet in je
-Google-backup.
+Google-backup. Daarnaast een kopie van je rooster (deze en volgende week), cijfers en
+afwezigheid in de afgeschermde opslag van de app, zodat de app ook werkt als Magister plat
+ligt. Andere apps kunnen daar niet bij, er wordt geen backup van gemaakt en bij uitloggen
+wordt alles gewist ([`src/cache.ts`](src/cache.ts)).
 
-**Permissies:** alleen `INTERNET`. Geen opslag, geen locatie, geen contacten.
+**Meldingen zonder server:** als je meldingen aanzet, laat Android de app ongeveer elk kwartier
+zelf bij Magister kijken ([`src/meldingen.ts`](src/meldingen.ts)). Om te weten wat nieuw is,
+onthoudt de app alleen de ID's van lessen en cijferkolommen die al gemeld zijn, geen cijfers.
+
+**Permissies:** `INTERNET`, en voor de meldingen `POST_NOTIFICATIONS`, `VIBRATE`,
+`RECEIVE_BOOT_COMPLETED` (de controle na een herstart weer inplannen), `WAKE_LOCK`,
+`ACCESS_NETWORK_STATE` en `FOREGROUND_SERVICE` (de achtergrondcontrole). Geen opslag, geen
+locatie, geen contacten.
 
 **Wat er níét is:** een server. Alle verkeer gaat rechtstreeks van je telefoon naar
 `accounts.magister.net` en `<jouwschool>.magister.net`. Er is geen analytics en er zijn geen
