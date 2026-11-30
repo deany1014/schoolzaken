@@ -28,6 +28,7 @@ import { meldingenUit } from './src/meldingen';
 import { wisCache } from './src/cache';
 import { werkWidgetBij } from './src/widget';
 import { useVertaling } from './src/vertaal';
+import { Begroeting } from './src/begroeting';
 import {
   dagKort,
   datumLang,
@@ -235,7 +236,7 @@ function Main({ t, session, onLogout }: { t: Theme; session: Session; onLogout: 
     <Screen t={t}>
       <View style={styles.flex}>
         <View style={styles.header}>
-          <Text style={[styles.h2, { color: t.text }]}>{naam ? L(`Hoi ${naam}`, `Hi ${naam}`) : ' '}</Text>
+          <Begroeting t={t} naam={naam} />
         </View>
         {verouderd != null && (
           <View style={{ marginHorizontal: 16, marginBottom: 8, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: t.warnBg }}>
