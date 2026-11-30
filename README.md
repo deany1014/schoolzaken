@@ -11,7 +11,7 @@ Een kleine, snelle app voor je **rooster**, **huiswerk**, **cijfers** en **afwez
 - **Meldingen** als een les vervalt of verandert, of als er een nieuw cijfer is (zelf aan te zetten, cijfer in de melding tonen is optioneel)
 - **Widget** voor je startscherm met de lessen van vandaag (of de volgende schooldag), tik erop om de app te openen
 - **Werkt ook als Magister plat ligt**: je rooster (deze en volgende week), cijfers en afwezigheid blijven zichtbaar
-- **Instellingen**: app-versie, een check of er een nieuwe versie is, en logs (zonder cijfers of namen) om problemen te melden
+- **Instellingen**: app-versie, een updateknop die de nieuwe versie in de app downloadt en installeert, en logs (zonder cijfers of namen) om problemen te melden
 De app is alleen-lezen: hij verandert nooit iets in Magister.
 
 ## Waarom je hier wél kunt inloggen
@@ -41,7 +41,8 @@ onthoudt de app alleen de ID's van lessen en cijferkolommen die al gemeld zijn, 
 
 **Permissies:** `INTERNET`, en voor de meldingen `POST_NOTIFICATIONS`, `VIBRATE`,
 `RECEIVE_BOOT_COMPLETED` (de controle na een herstart weer inplannen), `WAKE_LOCK`,
-`ACCESS_NETWORK_STATE` en `FOREGROUND_SERVICE` (de achtergrondcontrole). Geen opslag, geen
+`ACCESS_NETWORK_STATE` en `FOREGROUND_SERVICE` (de achtergrondcontrole), en `REQUEST_INSTALL_PACKAGES` (zodat
+de updateknop de nieuwe versie kan installeren; Android vraagt je daar zelf eerst toestemming voor). Geen opslag, geen
 locatie, geen contacten.
 
 **Wat er níét is:** een server. Alle verkeer gaat rechtstreeks van je telefoon naar
@@ -62,7 +63,9 @@ naartoe praat staat daar.
    staat niet in de Play Store, daarom kent Google hem niet.
 4. Open **Schoolzaken**, vul je schoolnaam in (het deel vóór `.magister.net`) en log in.
 
-Updates installeer je op dezelfde manier: download de nieuwe APK en installeer hem over de oude heen.
+Updates: ga naar **Instellingen** en tik op **Updaten naar …** als er een nieuwe versie is. De app downloadt de
+nieuwe APK en Android vraagt of je wilt updaten. De eerste keer moet je Schoolzaken toestaan apps te installeren.
+Je blijft ingelogd. (Vanaf versie 1.6.0; heb je een oudere versie, installeer de nieuwe APK dan nog één keer via de link hierboven.)
 
 ### Zelf bouwen
 ```powershell
@@ -101,4 +104,5 @@ GitHub Actions bouwt dan de APK, ondertekent hem met de vaste sleutel en zet hem
   `GET /api/personen/{id}/aanmeldingen/{aid}/cijfers/cijferoverzichtvooraanmelding`,
   `GET /api/personen/{id}/aanmeldingen/{aid}/cijfers/extracijferkolominfo/{kolomId}` (weging),
   `GET /api/personen/{id}/absenties?van=&tot=`
-- Updatecheck: alleen `api.github.com/repos/deany1014/schoolzaken/releases/latest` (versienummer)
+- Updatecheck: alleen `api.github.com/repos/deany1014/schoolzaken/releases/latest` (versienummer); de updateknop
+  downloadt `github.com/deany1014/schoolzaken/releases/latest/download/Schoolzaken.apk`

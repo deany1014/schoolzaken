@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, BackHandler, Linking, Pressable, ScrollView, Share, Switch, Text, View } from 'react-native';
+import { File, Paths } from 'expo-file-system';
 import { getAppInfo } from '../modules/insets';
 import type { MagisterClient } from './api';
 import { log, logs, logsAlsTekst, wisLogs } from './log';
@@ -26,6 +27,7 @@ export function Instellingen({
   const [klas, setKlas] = useState('');
   const [update, setUpdate] = useState<'zoeken' | 'actueel' | 'fout' | string>('zoeken');
   const [toonLogs, setToonLogs] = useState(false);
+  const [installeren, setInstalleren] = useState<{ voortgang: number | null; fout?: string } | null>(null);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -56,6 +58,26 @@ export function Instellingen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client]);
 
+  // Downloads the new APK into the app's private cache and hands it to Android's installer,
+  // which shows "Wil je deze app updaten?". Same signing key, so your login and settings stay.
+  const updaten = async () => {
+    if (installeren && !installeren.fout) return;
+    setInstalleren({ voortgang: 0 });
+    try {
+      const apk = new File(Paths.cache, 'Schoolzaken.apk');
+      await File.downloadFileAsync(DOWNLOAD, apk, {
+        idempotent: true,
+        onProgress: ({ bytesWritten, totalBytes }) =>
+          setInstalleren({ voortgang: totalBytes > 0 ? bytesWritten / totalBytes : null }),
+      });
+      setInstalleren(null);
+      await apk.preview({ mimeType: 'application/vnd.android.package-archive' });
+    } catch (e: any) {
+      log(`Update installeren mislukt: ${e?.message ?? e}`, true);
+      setInstalleren({ voortgang: null, fout: 'Downloaden lukte niet. Probeer het via de browser.' });
+    }
+  };
+
   const kaart = [styles.card, { backgroundColor: t.card, borderColor: t.line, paddingVertical: 4 }];
 
   if (toonLogs) return <LogsScherm t={t} onClose={() => setToonLogs(false)} />;
@@ -84,7 +106,26 @@ export function Instellingen({
           }
         />
         {update !== 'zoeken' && update !== 'actueel' && update !== 'fout' && (
-          <Knop t={t} label="Nieuwe versie downloaden" onPress={() => Linking.openURL(DOWNLOAD)} />
+          <>
+            <Knop
+              t={t}
+              label={
+                installeren && !installeren.fout
+                  ? `Downloaden… ${installeren.voortgang !== null ? `${Math.round(installeren.voortgang * 100)}%` : ''}`
+                  : `Updaten naar ${update}`
+              }
+              onPress={updaten}
+            />
+            {!!installeren?.fout && (
+              <>
+                <Text style={{ color: t.bad, paddingBottom: 4 }}>{installeren.fout}</Text>
+                <Knop t={t} label="Downloaden via browser" onPress={() => Linking.openURL(DOWNLOAD)} />
+              </>
+            )}
+            <Text style={{ color: t.sub, fontSize: 12, lineHeight: 17, paddingBottom: 8 }}>
+              De eerste keer vraagt Android of Schoolzaken apps mag installeren. Zet dat aan en ga terug; je blijft gewoon ingelogd.
+            </Text>
+          </>
         )}
         <Knop t={t} label="Broncode op GitHub" onPress={() => Linking.openURL(REPO)} />
       </View>
