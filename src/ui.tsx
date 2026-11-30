@@ -117,7 +117,7 @@ export const styles = StyleSheet.create({
   dayNav: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12, marginBottom: 4 },
   navBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   dayTitle: { textAlign: 'center', fontSize: 17, fontWeight: '700' },
-  list: { padding: 16, gap: 10, paddingBottom: 32 },
+  list: { padding: 16, gap: 10, paddingBottom: 96 },
   card: { borderWidth: 1, borderRadius: 14, padding: 14 },
   uur: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   uurNum: { fontSize: 16, fontWeight: '800' },

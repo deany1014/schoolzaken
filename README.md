@@ -2,7 +2,7 @@
 
 Een kleine, snelle app voor je **rooster**, **huiswerk**, **cijfers** en **afwezigheid** uit Magister.
 
-- **Rooster** per dag, met uitval en wijzigingen
+- **Rooster** met weekbalk: tik op een dag of swipe naar een andere dag/week, uitval en wijzigingen gemarkeerd, tik op een les voor het huiswerk
 - **Huiswerk** en toetsen voor de komende 3 weken
 - **Cijfers**: je laatste cijfers en een cijferoverzicht als tabel (per PTA/periode, in landschap op volledig scherm)
 - **Cijfercalculator** per vak: wat moet je halen voor een bepaald gemiddelde, en een grafiek waarover je sleept om te zien wat elk cijfer met je gemiddelde doet
