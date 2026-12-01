@@ -16,7 +16,9 @@ import { log } from './log';
 import { L } from './taal';
 import { Text, Theme } from './ui';
 
-const KEY = process.env.EXPO_PUBLIC_TRANSLATE_KEY ?? '';
+// Google keys only contain letters, digits, _ and -. Strip anything else (a BOM or newline that
+// slipped into the CI secret once made every request fail with 400).
+const KEY = (process.env.EXPO_PUBLIC_TRANSLATE_KEY ?? '').replace(/[^A-Za-z0-9_-]/g, '');
 const PAKKET = 'nl.prive.schoolzaken';
 // SHA-1 of the release signing certificate (public, also visible in the APK).
 const CERT_SHA1 = '6DEC2657B8858E83686F4BE82DA27E140A3B08E2';
