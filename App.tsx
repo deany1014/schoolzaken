@@ -8,6 +8,7 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  StyleSheet,
   useColorScheme,
   View,
 } from 'react-native';
@@ -96,6 +97,15 @@ function Root({ t }: { t: Theme }) {
 function Screen({ t, children }: { t: Theme; children: React.ReactNode }) {
   const { top, bottom } = useInsets();
   const stijl = [styles.flex, { backgroundColor: t.bg, paddingTop: top, paddingBottom: bottom }];
+  if (t.achtergrond !== null) {
+    // Full-screen picture (GTA VI theme), a little darker so light text stays readable.
+    return (
+      <ImageBackground source={t.achtergrond} resizeMode="cover" style={stijl}>
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(23,13,43,0.25)' }]} />
+        {children}
+      </ImageBackground>
+    );
+  }
   if (t.textuur !== null) {
     // Tiled background picture (Minecraft theme).
     return (

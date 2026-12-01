@@ -16,6 +16,8 @@ export const light = {
   kopFont: undefined as string | undefined,
   /** Tiled background image behind the screens. */
   textuur: null as number | null,
+  /** Picture that fills the whole screen behind the screens (stretched to cover). */
+  achtergrond: null as number | null,
 };
 export const dark: typeof light = {
   bg: '#0F1115', card: '#1A1D23', text: '#ECEEF2', sub: '#9AA1AD', line: '#2A2E36',
@@ -25,6 +27,7 @@ export const dark: typeof light = {
   font: undefined,
   kopFont: undefined,
   textuur: null,
+  achtergrond: null,
 };
 export type Theme = typeof light;
 

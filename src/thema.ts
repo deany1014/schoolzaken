@@ -12,11 +12,12 @@ const oled: Theme = {
   font: undefined,
   kopFont: undefined,
   textuur: null,
+  achtergrond: null,
 };
 
-/** Neon sunset: deep purple night, hot pink and teal. */
+/** Neon sunset: palm shadows on a purple wall (assets/gta.jpg), hot pink and teal. */
 const neon: Theme = {
-  bg: '#170D2B', card: '#241542', text: '#FFF0F7', sub: '#C2A6DC', line: '#3A2763',
+  bg: '#170D2B', card: 'rgba(36,21,66,0.86)', text: '#FFF0F7', sub: '#C2A6DC', line: '#3A2763',
   accent: '#FF4FA3', accentText: '#170D2B', accentBg: '#4A1B4C',
   bad: '#FF5E6C', badBg: '#45172A', warn: '#FFB443', warnBg: '#3E2919', good: '#3EE6C1', goodBg: '#113A3A',
   donker: true,
@@ -25,7 +26,10 @@ const neon: Theme = {
   font: 'Oswald',
   kopFont: 'Pricedown',
   textuur: null,
+  achtergrond: require('../assets/gta.jpg'),
 };
+/** The widget can't draw see-through colours or pictures: solid panels instead. */
+const neonWidget: Theme = { ...neon, card: '#241542', achtergrond: null };
 
 /**
  * Old blocky-game menu: dark dirt background (the old dirt texture, darkened like the old menu: assets/vuil.png), see-through black
@@ -41,6 +45,7 @@ const blokjes: Theme = {
   font: 'Minecraft',
   kopFont: undefined,
   textuur: require('../assets/vuil.png'),
+  achtergrond: null,
 };
 /** The widget can't draw see-through colours or textures: solid panels instead. */
 const blokjesWidget: Theme = { ...blokjes, card: '#2A1D13', textuur: null };
@@ -100,6 +105,6 @@ export function themaVoor(k: ThemaKeuze, systeemDonker: boolean): Theme {
 export function widgetThemas(): { light: Theme; dark: Theme } {
   const k = lees();
   if (k === 'systeem') return { light, dark };
-  const t = k === 'minecraft' ? blokjesWidget : VAST[k];
+  const t = k === 'minecraft' ? blokjesWidget : k === 'gta' ? neonWidget : VAST[k];
   return { light: t, dark: t };
 }
