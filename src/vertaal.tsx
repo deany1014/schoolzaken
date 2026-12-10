@@ -81,6 +81,34 @@ export function useTaal(): Taal {
   );
 }
 
+// ---- translate button on/off (off by default: nothing goes to Google unless you switch it on) ----
+const AAN = 'vertalenAan';
+let aan = (() => {
+  try {
+    return SecureStore.getItem(AAN) === '1';
+  } catch {
+    return false;
+  }
+})();
+
+export function zetVertalenAan(v: boolean) {
+  aan = v;
+  try {
+    SecureStore.setItem(AAN, v ? '1' : '0');
+  } catch {}
+  luisteraars.forEach((f) => f());
+}
+
+export function useVertalenAan(): boolean {
+  return useSyncExternalStore(
+    (f) => {
+      luisteraars.add(f);
+      return () => luisteraars.delete(f);
+    },
+    () => aan,
+  );
+}
+
 const taalNaam = (k: Taal) => TALEN.find(([c]) => c === k)?.[1] ?? k;
 
 // Translations of this session, so tapping twice doesn't cost quota twice.
@@ -132,6 +160,7 @@ export async function vertaal(tekst: string, doel: Taal): Promise<string> {
  */
 export function useVertaling(t: Theme, tekst: string) {
   const doel = useTaal();
+  const ingeschakeld = useVertalenAan();
   const [vertaald, setVertaald] = useState<{ tekst: string; taal: Taal } | null>(null);
   const [toon, setToon] = useState(false);
   const [bezig, setBezig] = useState(false);
@@ -165,7 +194,7 @@ export function useVertaling(t: Theme, tekst: string) {
     }
   };
 
-  const knop = kanVertalen ? (
+  const knop = kanVertalen && ingeschakeld ? (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
       <Pressable
         onPress={druk}
@@ -192,7 +221,7 @@ export function useVertaling(t: Theme, tekst: string) {
     </View>
   ) : null;
 
-  return { tekst: getoond ? (actueel ?? tekst) : tekst, knop };
+  return { tekst: getoond && ingeschakeld ? (actueel ?? tekst) : tekst, knop };
 }
 
 /** Language chips for Instellingen. */

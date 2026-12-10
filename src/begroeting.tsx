@@ -3,7 +3,7 @@
  * language, then flips over vertically (like a departure board) to the app's own language.
  */
 import { useEffect, useState } from 'react';
-import { Animated, Easing, Pressable } from 'react-native';
+import { Animated, AppState, Easing, Pressable } from 'react-native';
 import { appTaal, L } from './taal';
 import { styles, Text, Theme } from './ui';
 
@@ -68,6 +68,14 @@ export function Begroeting({ t, naam }: { t: Theme; naam: string }) {
       );
     });
   };
+
+  // The app stays in memory for hours: back in the foreground, greet for the current time of day.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') setDeel(dagdeel(new Date()));
+    });
+    return () => sub.remove();
+  }, []);
 
   // While the foreign greeting shows: flip to the own language after a moment. Waits for the
   // name, so you see it in both.

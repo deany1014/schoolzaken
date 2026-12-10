@@ -1,7 +1,7 @@
 /** Shared theme, helpers and small components. */
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Pressable, Text as RNText, TextInput as RNTextInput, StyleSheet, TextInputProps, TextProps, View } from 'react-native';
-import type { MagisterClient } from './api';
+import type { Les, MagisterClient } from './api';
 import { appTaal, L, locale } from './taal';
 
 export const light = {
@@ -55,6 +55,53 @@ const DAGEN_EN = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 /** Short day name, index = Date.getDay(). */
 export const dagKort = (i: number) => (appTaal() === 'en' ? DAGEN_EN : DAGEN_NL)[i];
 export const tijd = (d: Date) => d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+/** "vandaag 14:32", "gisteren 09:05" or "ma 7 dec 14:32". */
+export function momentKort(d: Date) {
+  const nu = new Date();
+  const gisteren = new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() - 1);
+  const dag =
+    d.toDateString() === nu.toDateString()
+      ? L('vandaag', 'today')
+      : d.toDateString() === gisteren.toDateString()
+        ? L('gisteren', 'yesterday')
+        : d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
+  return `${dag} ${tijd(d)}`;
+}
+
+/** "Toegevoegd vandaag 14:32 · gewijzigd gisteren 09:05": when the teacher put the homework/test in Magister. */
+export function taakMoment(les: Pick<Les, 'taakToegevoegd' | 'taakGewijzigd'>): string {
+  const toe = les.taakToegevoegd ? new Date(les.taakToegevoegd) : null;
+  const gew = les.taakGewijzigd ? new Date(les.taakGewijzigd) : null;
+  const delen: string[] = [];
+  if (toe) delen.push(`${L('Toegevoegd', 'Added')} ${momentKort(toe)}`);
+  // Only mention a change that came later (Magister often sets both at the same moment).
+  if (gew && (!toe || gew.getTime() - toe.getTime() > 60_000)) delen.push(`${toe ? L('gewijzigd', 'changed') : L('Gewijzigd', 'Changed')} ${momentKort(gew)}`);
+  return delen.join(' · ');
+}
+
+/** School days (Mon–Fri) after `van`, up to and including the day of `tot`. Holidays aren't known, so they count. */
+export function schooldagenTussen(van: Date, tot: Date) {
+  const d = new Date(van.getFullYear(), van.getMonth(), van.getDate() + 1);
+  const eind = new Date(tot.getFullYear(), tot.getMonth(), tot.getDate());
+  let n = 0;
+  for (; d <= eind; d.setDate(d.getDate() + 1)) if (d.getDay() !== 0 && d.getDay() !== 6) n++;
+  return n;
+}
+
+/** A test that was added or changed this many school days (or fewer) before it is "late". */
+export const LAAT_SCHOOLDAGEN = 5;
+
+/** Was this test added/changed late? Returns how (added or changed), or null. */
+export function laatIngepland(les: Pick<Les, 'start' | 'taakToegevoegd' | 'taakGewijzigd'>): 'toegevoegd' | 'gewijzigd' | null {
+  const toe = les.taakToegevoegd ? new Date(les.taakToegevoegd) : null;
+  const gew = les.taakGewijzigd ? new Date(les.taakGewijzigd) : null;
+  const start = new Date(les.start);
+  const laat = (d: Date | null) => !!d && d < start && schooldagenTussen(d, start) <= LAAT_SCHOOLDAGEN;
+  if (laat(toe)) return 'toegevoegd';
+  if (gew && (!toe || gew.getTime() - toe.getTime() > 60_000) && laat(gew)) return 'gewijzigd';
+  return null;
+}
+
 export const datumLang = (d: Date) => {
   const s = d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
   return s.charAt(0).toUpperCase() + s.slice(1);

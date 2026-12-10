@@ -18,7 +18,7 @@ import { infoLabel, Les, MagisterClient, SessionExpired } from './src/api';
 import { L, locale, useTaalKeuze } from './src/taal';
 import { CijfersTab } from './src/cijfers';
 import { AfwezigheidTab } from './src/afwezigheid';
-import { Instellingen } from './src/instellingen';
+import { Instellingen, TaalKeuzeKaart } from './src/instellingen';
 import { RoosterTab } from './src/rooster';
 import { themaVoor, useThema } from './src/thema';
 import { ExamenTab } from './src/examenscherm';
@@ -28,6 +28,7 @@ import * as Notifications from 'expo-notifications';
 import { meldingenUit } from './src/meldingen';
 import { wisCache } from './src/cache';
 import { werkWidgetBij } from './src/widget';
+import { UpdateBalk } from './src/update';
 import { useVertaling } from './src/vertaal';
 import { Begroeting } from './src/begroeting';
 import {
@@ -40,6 +41,7 @@ import {
   startVanDag,
   styles,
   TabProps,
+  taakMoment,
   Text,
   TextInput,
   Theme,
@@ -148,6 +150,9 @@ function LoginScreen({ t, onLogin }: { t: Theme; onLogin: (s: Session) => void }
         <Text style={[styles.h1, { color: t.text }]}>Schoolzaken</Text>
         <Text style={[styles.p, { color: t.sub }]}>{L('Rooster, huiswerk en cijfers uit Magister, maar dan snel.', 'Schedule, homework and grades from Magister, but fast.')}</Text>
 
+        <Text style={[styles.label, { color: t.text }]}>{L('Taal', 'Language')}</Text>
+        <TaalKeuzeKaart t={t} />
+
         <Text style={[styles.label, { color: t.text }]}>{L('Je school', 'Your school')}</Text>
         <View style={[styles.inputRow, { backgroundColor: t.card, borderColor: t.line }]}>
           <TextInput
@@ -248,6 +253,7 @@ function Main({ t, session, onLogout }: { t: Theme; session: Session; onLogout: 
         <View style={styles.header}>
           <Begroeting t={t} naam={naam} />
         </View>
+        <UpdateBalk t={t} />
         {verouderd != null && (
           <View style={{ marginHorizontal: 16, marginBottom: 8, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: t.warnBg }}>
             <Text style={{ color: t.warn, fontWeight: '600' }}>
@@ -370,6 +376,7 @@ function HuiswerkTab({ t, client, handle }: TabProps) {
               <Text style={{ color: t.sub, marginTop: 2, marginBottom: 6 }}>
                 {dagKort(item.start.getDay())} · {item.lesuur ? L(`${item.lesuur}e uur`, `period ${item.lesuur}`) : tijd(item.start)}
               </Text>
+              {!!taakMoment(item) && <Text style={{ color: t.sub, fontSize: 12, marginTop: -4, marginBottom: 6 }}>{taakMoment(item)}</Text>}
               <HuiswerkTekst t={t} tekst={item.huiswerk} />
             </View>
           </View>

@@ -10,7 +10,7 @@ import { log } from './log';
 import { useInsets } from './insets';
 import { L, locale } from './taal';
 import { useVertaling } from './vertaal';
-import { dagKort, datumLang, Leeg, plusDagen, startVanDag, styles, TabProps, Text, Theme, tijd, useLoad } from './ui';
+import { dagKort, datumLang, laatIngepland, LAAT_SCHOOLDAGEN, Leeg, taakMoment, plusDagen, startVanDag, styles, TabProps, Text, Theme, tijd, useLoad } from './ui';
 
 const maandagVan = (d: Date) => plusDagen(startVanDag(d), -((d.getDay() + 6) % 7));
 const zelfdeDag = (a: Date, b: Date) => startVanDag(a).getTime() === startVanDag(b).getTime();
@@ -361,10 +361,26 @@ function LesDetail({
   const [verwijderen, setVerwijderen] = useState<'nee' | 'bezig' | string>('nee');
   // A different lesson opened: forget the state of the delete button.
   const [voor, setVoor] = useState(les);
+  // When the homework/test was added: asked from Magister when the lesson is opened.
+  const [momenten, setMomenten] = useState<{ id: number; taakToegevoegd: Date | null; taakGewijzigd: Date | null } | null>(null);
   if (voor !== les) {
     setVoor(les);
     setVerwijderen('nee');
   }
+  const heeftTaak = !!les && les.infoType > 0 && !!les.huiswerk && !les.eigen;
+  const lesId = les?.id;
+  useEffect(() => {
+    if (!heeftTaak || lesId == null) return;
+    let weg = false;
+    client
+      .taakMomenten(lesId)
+      .then((m) => !weg && setMomenten({ id: lesId, ...m }))
+      .catch(() => {});
+    return () => {
+      weg = true;
+    };
+  }, [client, heeftTaak, lesId]);
+  const taak = les && momenten?.id === les.id && (momenten.taakToegevoegd || momenten.taakGewijzigd) ? { ...les, ...momenten } : les;
 
   const vraagVerwijderen = (a: Les) =>
     Alert.alert(
@@ -417,6 +433,7 @@ function LesDetail({
                 kleur={isToets(les) ? t.bad : t.accent}
                 bg={isToets(les) ? t.badBg : t.accentBg}
               />
+              {!!taak && !!taakMoment(taak) && <TaakMoment t={t} les={taak} />}
               <HuiswerkTekst t={t} tekst={les.huiswerk} />
             </View>
           ) : les.eigen ? (
@@ -474,6 +491,36 @@ function HuiswerkTekst({ t, tekst }: { t: Theme; tekst: string }) {
       </ScrollView>
       {vertaling.knop && <View style={{ marginTop: 10 }}>{vertaling.knop}</View>}
     </>
+  );
+}
+
+/**
+ * "Toegevoegd … · gewijzigd …". For a test that was put in Magister 5 school days or less before
+ * it, the line is red and tapping it explains why.
+ */
+function TaakMoment({ t, les }: { t: Theme; les: Les }) {
+  const laat = isToets(les) ? laatIngepland(les) : null;
+  const tekst = taakMoment(les);
+  if (!laat) return <Text style={{ color: t.sub, fontSize: 12, marginTop: 6 }}>{tekst}</Text>;
+  const uitleg = () =>
+    Alert.alert(
+      L('Laat ingepland', 'Scheduled late'),
+      laat === 'toegevoegd'
+        ? L(
+            `Deze toets is ${LAAT_SCHOOLDAGEN} schooldagen of minder van tevoren toegevoegd. De meeste scholen hebben een regel dat een toets een bepaald aantal dagen van tevoren in Magister moet staan. Controleer bij je mentor of jouw school een soortgelijke regel hanteert.`,
+            `This test was added ${LAAT_SCHOOLDAGEN} school days or less in advance. Most schools have a rule that a test must be in Magister a certain number of days in advance. Check with your mentor whether your school has a similar rule.`,
+          )
+        : L(
+            `Deze toets is ${LAAT_SCHOOLDAGEN} schooldagen of minder van tevoren gewijzigd. De meeste scholen hebben een regel dat een toets een bepaald aantal dagen van tevoren in Magister moet staan. Controleer bij je mentor of jouw school een soortgelijke regel hanteert.`,
+            `This test was changed ${LAAT_SCHOOLDAGEN} school days or less in advance. Most schools have a rule that a test must be in Magister a certain number of days in advance. Check with your mentor whether your school has a similar rule.`,
+          ),
+    );
+  return (
+    <Pressable onPress={uitleg} hitSlop={8} accessibilityRole="button" accessibilityHint={L('Uitleg over laat ingeplande toetsen', 'Explains late scheduled tests')}>
+      <Text style={{ color: t.bad, fontSize: 12, marginTop: 6, fontWeight: '600' }}>
+        {tekst} ⓘ
+      </Text>
+    </Pressable>
   );
 }
 

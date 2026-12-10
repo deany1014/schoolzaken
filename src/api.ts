@@ -26,7 +26,17 @@ export type Les = {
   afgerond: boolean;
   /** Your own (personal) appointment, made in Magister or in this app; you can delete it. */
   eigen?: boolean;
+  /** When the teacher added the homework/test to this lesson, and last changed it. */
+  taakToegevoegd?: Date | null;
+  taakGewijzigd?: Date | null;
 };
+
+/** Magister date, or null when missing or a placeholder like 0001-01-01. */
+function datumOfNull(v: unknown): Date | null {
+  if (typeof v !== 'string' || !v) return null;
+  const d = new Date(v);
+  return isNaN(d.getTime()) || d.getFullYear() < 2000 ? null : d;
+}
 
 /** A new personal appointment, as filled in on the form. */
 export type NieuweAfspraak = {
@@ -250,6 +260,18 @@ export class MagisterClient {
   }
 
   /** Delete one of your own appointments. */
+  /**
+   * When the homework/test of one lesson was added and changed. The schedule list may leave these
+   * out, so they're asked from the lesson itself. Logs only which fields exist, no values.
+   */
+  async taakMomenten(afspraakId: number): Promise<{ taakToegevoegd: Date | null; taakGewijzigd: Date | null }> {
+    const id = await this.pid();
+    const a = await this.verzoek<any>('GET', `personen/${id}/afspraken/${afspraakId}`);
+    const velden = Object.keys(a ?? {}).filter((k) => /taak|aangemaakt|gewijzigd|toegevoegd|datum/i.test(k));
+    log(`Afspraak-detail: velden met tijden: ${velden.join(', ') || 'geen'}`);
+    return { taakToegevoegd: datumOfNull(a?.TaakAangemaaktOp), taakGewijzigd: datumOfNull(a?.TaakGewijzigdOp) };
+  }
+
   async verwijderAfspraak(afspraakId: number): Promise<void> {
     const id = await this.pid();
     await this.verzoek('DELETE', `personen/${id}/afspraken/${afspraakId}`);
@@ -297,6 +319,7 @@ export class MagisterClient {
     const id = await this.pid();
     const data = await this.get<any>(`personen/${id}/afspraken?van=${ymd(van)}&tot=${ymd(tot)}`);
     const items: any[] = data?.Items ?? data?.items ?? [];
+    if (items[0]) log(`Afspraken: velden met tijden: ${Object.keys(items[0]).filter((k) => /taak|aangemaakt|gewijzigd|toegevoegd/i.test(k)).join(', ') || 'geen'}`);
     return items
       .map((a): Les => {
         const status: number = a.Status ?? 0;
@@ -320,6 +343,8 @@ export class MagisterClient {
           afgerond: !!a.Afgerond,
           // Type 1 = Persoonlijk
           eigen: a.Type === 1,
+          taakToegevoegd: datumOfNull(a.TaakAangemaaktOp),
+          taakGewijzigd: datumOfNull(a.TaakGewijzigdOp),
         };
       })
       .sort((a, b) => a.start.getTime() - b.start.getTime());

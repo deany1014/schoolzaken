@@ -62,29 +62,39 @@ function lesRijen(lessen: Les[]): Rij[] {
       continue;
     }
     const u = uren(les);
+    // Cancelled lessons whose slot this lesson takes (e.g. moved to that hour): no free period,
+    // the cancelled lesson is just shown above it.
+    const vervangen = !les.vervallen && wacht.length > 0 && wacht.every((w) => neemtPlek(w, les));
+    const oorzaak = vervangen ? [] : wacht;
     let gat: Rij | null = null;
     if (vorigEinde !== null && !les.vervallen) {
       const min = Math.round((ms(les.start) - vorigEinde) / 60000);
       if (u && vorigUur !== null && u[0] > vorigUur + 1) {
         // A lesson hour without a lesson: free period, also when it's shorter than a full hour.
-        gat = { soort: 'tussenuur', van: vorigUur + 1, tot: u[0] - 1, vervallen: wacht };
-      } else if (min > MAX_PAUZE || (min > 0 && wacht.length)) {
-        gat = { soort: 'tussenuur', van: null, tot: null, vervallen: wacht };
+        gat = { soort: 'tussenuur', van: vorigUur + 1, tot: u[0] - 1, vervallen: oorzaak };
+      } else if (min > MAX_PAUZE || (min > 0 && oorzaak.length)) {
+        gat = { soort: 'tussenuur', van: null, tot: null, vervallen: oorzaak };
       } else if (min > 0) {
         gat = { soort: 'pauze', begin: new Date(vorigEinde), minuten: min };
       }
     }
-    if (gat?.soort === 'tussenuur' && gat.van === null && wacht.length) {
+    if (gat?.soort === 'tussenuur' && gat.van === null && oorzaak.length) {
       // No lesson hours from the gap itself: take them from the cancelled lessons.
-      const u2 = wacht.map(uren).filter((x): x is [number, number] => !!x);
+      const u2 = oorzaak.map(uren).filter((x): x is [number, number] => !!x);
       if (u2.length) {
         gat.van = Math.min(...u2.map((x) => x[0]));
         gat.tot = Math.max(...u2.map((x) => x[1]));
       }
     }
     // Cancelled lessons that don't leave a free period (e.g. replaced by another lesson) stay normal rows.
-    if (gat?.soort !== 'tussenuur') for (const v of wacht) rijen.push({ soort: 'les', les: v });
-    if (gat) rijen.push(gat);
+    if (vervangen) {
+      // Break first, then the cancelled lesson right above the one that took its place.
+      if (gat) rijen.push(gat);
+      for (const v of wacht) rijen.push({ soort: 'les', les: v });
+    } else {
+      if (gat?.soort !== 'tussenuur') for (const v of wacht) rijen.push({ soort: 'les', les: v });
+      if (gat) rijen.push(gat);
+    }
     wacht = [];
     rijen.push({ soort: 'les', les });
     if (!les.vervallen) {
@@ -94,6 +104,14 @@ function lesRijen(lessen: Les[]): Rij[] {
   }
   for (const v of wacht) rijen.push({ soort: 'les', les: v });
   return rijen;
+}
+
+/** Does `les` take the place of cancelled lesson `w`: same lesson hour, or overlapping in time? */
+function neemtPlek(w: Les, les: Les) {
+  const a = uren(w);
+  const b = uren(les);
+  if (a && b && a[0] <= b[1] && b[0] <= a[1]) return true;
+  return ms(w.start) < ms(les.einde) && ms(les.start) < ms(w.einde);
 }
 
 /** Subjects of the cancelled lessons behind a free period: "Wiskunde vervalt". */

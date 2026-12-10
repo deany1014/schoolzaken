@@ -6,29 +6,19 @@ import { log, logs, logsAlsTekst, wisLogs } from './log';
 import { controleer, laatsteControle, leesInstellingen, MeldInstellingen, testMelding, vraagToestemming, zetInstellingen } from './meldingen';
 import { THEMAS, themaVoor, useThema, zetThema } from './thema';
 import { styles, Text, Theme } from './ui';
-import { kanVertalen, TaalKiezer } from './vertaal';
+import { kanVertalen, TaalKiezer, useVertalenAan, zetVertalenAan } from './vertaal';
 import { L, locale, TAAL_KEUZES, useTaalKeuze, zetTaalKeuze } from './taal';
 import { werkWidgetBij } from './widget';
+import { installeer, REPO, useUpdate, zoekUpdate } from './update';
 
-const REPO = 'https://github.com/deany1014/schoolzaken';
-const DOWNLOAD = `${REPO}/releases/latest/download/Schoolzaken.apk`;
-
-/** "1.10.0" > "1.9.2" */
-function nieuwer(a: string, b: string) {
-  const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const x = pa[i] || 0, y = pb[i] || 0;
-    if (x !== y) return x > y;
-  }
-  return false;
-}
+const PRIVACY = `${REPO}/blob/main/PRIVACY.md`;
 
 export function Instellingen({
   t, client, naam, schoolHost, onClose, onLogout,
 }: { t: Theme; client: MagisterClient; naam: string; schoolHost: string; onClose: () => void; onLogout: () => void }) {
   const app = getAppInfo();
   const [klas, setKlas] = useState('');
-  const [update, setUpdate] = useState<'zoeken' | 'actueel' | 'fout' | string>('zoeken');
+  const update = useUpdate();
   const [toonLogs, setToonLogs] = useState(false);
 
   useEffect(() => {
@@ -44,20 +34,8 @@ export function Instellingen({
       .aanmelding()
       .then((a) => setKlas([a.groep, a.naam].filter(Boolean).join(' · ')))
       .catch(() => {});
-    // Only asks GitHub for the newest version number; sends nothing about you.
-    fetch('https://api.github.com/repos/deany1014/schoolzaken/releases/latest', {
-      headers: { Accept: 'application/vnd.github+json' },
-    })
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((r) => {
-        const laatste = String(r.tag_name ?? '').replace(/^v/, '');
-        setUpdate(app?.version && laatste && nieuwer(laatste, app.version) ? laatste : 'actueel');
-      })
-      .catch(() => {
-        log('Updatecheck bij GitHub mislukt', true);
-        setUpdate('fout');
-      });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Check again when opening Instellingen (only asks GitHub for the newest version number).
+    zoekUpdate(true);
   }, [client]);
 
   const kaart = [styles.card, { backgroundColor: t.card, borderColor: t.line, paddingVertical: 4 }];
@@ -84,17 +62,24 @@ export function Instellingen({
         <Rij t={t}
           label={L('Updates', 'Updates')}
           waarde={
-            update === 'zoeken'
+            update.soort === 'zoeken'
               ? L('Controleren…', 'Checking…')
-              : update === 'actueel'
+              : update.soort === 'actueel'
                 ? L('Je hebt de nieuwste ✓', "You're up to date ✓")
-                : update === 'fout'
+                : update.soort === 'fout'
                   ? L('Kon niet controleren', "Couldn't check")
-                  : L(`Versie ${update} is uit!`, `Version ${update} is out!`)
+                  : update.soort === 'downloaden'
+                    ? L(`Downloaden… ${update.procent}%`, `Downloading… ${update.procent}%`)
+                    : L(`Versie ${update.release.versie} is uit!`, `Version ${update.release.versie} is out!`)
           }
         />
-        {update !== 'zoeken' && update !== 'actueel' && update !== 'fout' && (
-          <Knop t={t} label={L('Nieuwe versie downloaden', 'Download new version')} onPress={() => Linking.openURL(DOWNLOAD)} />
+        {(update.soort === 'nieuw' || update.soort === 'toestemming' || update.soort === 'downloadfout') && (
+          <>
+            {!!update.release.apk && (
+              <Knop t={t} label={L('Nu installeren', 'Install now')} onPress={() => installeer(update.release)} />
+            )}
+            <Knop t={t} label={L('Downloaden via GitHub', 'Download on GitHub')} onPress={() => Linking.openURL(update.release.pagina)} />
+          </>
         )}
         <Knop t={t} label={L('Broncode op GitHub', 'Source code on GitHub')} onPress={() => Linking.openURL(REPO)} />
       </View>
@@ -108,12 +93,7 @@ export function Instellingen({
       {kanVertalen && (
         <>
           <Text style={[styles.sectie, { color: t.sub }]}>{L('Vertalen', 'Translate')}</Text>
-          <View style={[styles.card, { backgroundColor: t.card, borderColor: t.line, gap: 10 }]}>
-            <Text style={{ color: t.sub, lineHeight: 20 }}>
-              {L('Naar welke taal de knop bij huiswerk en lesinfo vertaalt.', 'Which language the button on homework and lesson info translates to.')}
-            </Text>
-            <TaalKiezer t={t} />
-          </View>
+          <VertaalKaart t={t} />
         </>
       )}
 
@@ -126,16 +106,62 @@ export function Instellingen({
       </View>
 
       <Text style={[styles.sectie, { color: t.sub }]}>{L('Privacy', 'Privacy')}</Text>
-      <View style={[styles.card, { backgroundColor: t.card, borderColor: t.line }]}>
-        <Text style={{ color: t.sub, lineHeight: 20 }}>
-          {L(
-            `Je logt in op de echte inlogpagina van Magister; deze app ziet je wachtwoord nooit. Alleen een inlogtoken wordt versleuteld op je telefoon bewaard. Zodat de app ook werkt als Magister plat ligt, staat er een kopie van je rooster (deze en volgende week), cijfers en afwezigheid in de afgeschermde opslag van de app; bij uitloggen wordt die gewist. De app praat rechtstreeks met ${schoolHost}, zonder server ertussen, en kan in Magister alleen lezen, behalve je eigen afspraken toevoegen en verwijderen als jij dat doet. Voor de updatecheck wordt alleen het nieuwste versienummer bij GitHub opgevraagd. Tik je op Vertaal, dan gaat alleen die huiswerktekst naar Google Translate; verder niets over jou.`,
-            `You log in on the real Magister login page; this app never sees your password. Only a login token is stored, encrypted, on your phone. So the app also works when Magister is down, a copy of your schedule (this and next week), grades and absences is kept in the app's private storage; it is wiped when you log out. The app talks directly to ${schoolHost}, without a server in between, and can only read in Magister, except adding and deleting your own appointments when you do so. The update check only asks GitHub for the newest version number. When you tap Translate, only that homework text goes to Google Translate; nothing else about you.`,
-          )}
-        </Text>
+      <View style={[styles.card, { backgroundColor: t.card, borderColor: t.line, gap: 10 }]}>
+        {privacyPunten(schoolHost).map(([kop, tekst]) => (
+          <View key={kop}>
+            <Text style={{ color: t.text, fontWeight: '700' }}>{kop}</Text>
+            <Text style={{ color: t.sub, lineHeight: 20 }}>{tekst}</Text>
+          </View>
+        ))}
+        <Knop t={t} label={L('Volledige privacyverklaring', 'Full privacy policy')} onPress={() => Linking.openURL(PRIVACY)} />
       </View>
     </ScrollView>
   );
+}
+
+/** Short version of PRIVACY.md: [heading, text]. */
+function privacyPunten(schoolHost: string): [string, string][] {
+  return [
+    [
+      L('Geen server, geen tracking', 'No server, no tracking'),
+      L(
+        'De app heeft geen eigen server, geen account, geen reclame, analytics of crashrapportage. De maker van de app kan je gegevens nooit zien.',
+        "The app has no server of its own, no account, no ads, analytics or crash reporting. The app's maker can never see your data.",
+      ),
+    ],
+    [
+      L('Inloggen', 'Logging in'),
+      L(
+        'Je logt in op de echte inlogpagina van Magister; je wachtwoord ziet de app nooit. Alleen een inlogtoken wordt versleuteld op je telefoon bewaard.',
+        'You log in on the real Magister login page; the app never sees your password. Only a login token is stored, encrypted, on your phone.',
+      ),
+    ],
+    [
+      L('Op je telefoon', 'On your phone'),
+      L(
+        'Een kopie van je rooster, cijfers en afwezigheid staat in de afgeschermde opslag van de app, zodat alles ook werkt als Magister plat ligt. Uitloggen wist die kopie, je examenvakken en meldingen; de app verwijderen wist alles.',
+        "A copy of your schedule, grades and absences is kept in the app's private storage, so everything works when Magister is down. Logging out wipes that copy, your exam subjects and notifications; uninstalling wipes everything.",
+      ),
+    ],
+    [
+      L('Waar de app mee praat', 'What the app talks to'),
+      L(
+        `• ${schoolHost} en accounts.magister.net: inloggen en je gegevens. In Magister kan de app alleen lezen, behalve je eigen afspraken toevoegen en verwijderen als jij dat doet.
+• Google Translate: de vertaalknop staat standaard uit. Staat hij aan, dan gaat alleen de tekst waarop je Vertaal tikt naar Google. Niet je naam of school.
+• GitHub: bij het opstarten het nieuwste versienummer, en de nieuwe app als je op Installeren tikt. Er gaat niets over jou mee.`,
+        `• ${schoolHost} and accounts.magister.net: logging in and your data. In Magister the app can only read, except adding and deleting your own appointments when you do so.
+• Google Translate: the translate button is off by default. When it's on, only the text you tap Translate on goes to Google. Not your name or school.
+• GitHub: the newest version number at start-up, and the new app when you tap Install. Nothing about you is sent.`,
+      ),
+    ],
+    [
+      L('Beveiliging', 'Security'),
+      L(
+        'Alles gaat via HTTPS, en voor Magister en Google controleert de app ook het certificaat, zodat niemand op je netwerk kan meekijken.',
+        'Everything uses HTTPS, and for Magister and Google the app also checks the certificate, so nobody on your network can listen in.',
+      ),
+    ],
+  ];
 }
 
 function Rij({ t, label, waarde }: { t: Theme; label: string; waarde: string }) {
@@ -296,7 +322,34 @@ function Schakel({
 }
 
 /** App language: Systeem / Nederlands / English. The widget is redrawn in the new language. */
-function TaalKeuzeKaart({ t }: { t: Theme }) {
+/** Translate button on/off, and the language it translates to. */
+function VertaalKaart({ t }: { t: Theme }) {
+  const aan = useVertalenAan();
+  return (
+    <View style={[styles.card, { backgroundColor: t.card, borderColor: t.line, gap: 10 }]}>
+      <View style={[styles.row, { justifyContent: 'space-between', gap: 12 }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: t.text, fontWeight: '600' }}>{L('Vertaalknop', 'Translate button')}</Text>
+          <Text style={{ color: t.sub, lineHeight: 20 }}>
+            {L(
+              'Een knop bij huiswerk en lesinfo om de tekst via Google Translate te vertalen.',
+              'A button on homework and lesson info to translate the text with Google Translate.',
+            )}
+          </Text>
+        </View>
+        <Switch value={aan} onValueChange={zetVertalenAan} trackColor={{ true: t.accent, false: t.line }} thumbColor={aan ? '#FFFFFF' : t.sub} />
+      </View>
+      {aan && (
+        <>
+          <Text style={{ color: t.sub, lineHeight: 20 }}>{L('Vertalen naar:', 'Translate to:')}</Text>
+          <TaalKiezer t={t} />
+        </>
+      )}
+    </View>
+  );
+}
+
+export function TaalKeuzeKaart({ t }: { t: Theme }) {
   const keuze = useTaalKeuze();
   return (
     <View style={[styles.card, { backgroundColor: t.card, borderColor: t.line, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }]}>
