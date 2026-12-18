@@ -11,12 +11,12 @@ export function CijfersTab(p: TabProps) {
   const [vak, setVak] = useState<VakRij | null>(null);
   const tabelOpen = modus === 'overzicht' && !vak;
 
-  // The overview is only loaded once you open it, and kept while you look at a subject.
-  const [gevraagd, setGevraagd] = useState(false);
-  const overzicht = useLoad(
-    () => (gevraagd ? p.client.cijferOverzicht() : Promise.resolve(null)),
-    p.handle,
-    [p.client, gevraagd],
+  // Used by the table and by the bar chart above the latest grades; kept while you look at a subject.
+  const overzicht = useLoad(() => p.client.cijferOverzicht(), p.handle, [p.client]);
+  const jaar = useLoad(() => p.client.aanmelding(), p.handle, [p.client]);
+  const ditJaar = useMemo(
+    () => (overzicht.data && jaar.data ? overzicht.data.filter((c) => c.aanmeldingId === jaar.data?.id) : null),
+    [overzicht.data, jaar.data],
   );
 
   // Table in landscape, everything else upright.
@@ -42,12 +42,16 @@ export function CijfersTab(p: TabProps) {
             t={p.t}
             opties={[['laatste', L('Laatste', 'Latest')], ['overzicht', L('Overzicht', 'Overview')]] as const}
             waarde={modus}
-            onChange={(m) => {
-              if (m === 'overzicht') setGevraagd(true);
-              setModus(m);
+            onChange={setModus}
+          />
+          <Laatste
+            {...p}
+            ditJaar={ditJaar}
+            onRefresh={() => {
+              overzicht.load();
+              jaar.load();
             }}
           />
-          <Laatste {...p} />
         </>
       )}
       <Modal
@@ -78,17 +82,79 @@ const onvoldoende = (waarde: string, voldoende: boolean | null) => {
 };
 
 // ---------- laatste cijfers ----------
-function Laatste({ t, client, handle }: TabProps) {
+function Laatste({ t, client, handle, ditJaar, onRefresh }: TabProps & { ditJaar: OverzichtCijfer[] | null; onRefresh: () => void }) {
   const { data, loading, error, load } = useLoad(() => client.laatsteCijfers(), handle, [client]);
   return (
     <FlatList
       data={data ?? []}
       keyExtractor={(c, i) => `${c.vakCode}-${c.omschrijving}-${i}`}
       contentContainerStyle={styles.list}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={t.accent} />}
+      refreshControl={
+        <RefreshControl
+          refreshing={loading}
+          onRefresh={() => {
+            load();
+            onRefresh();
+          }}
+          tintColor={t.accent}
+        />
+      }
+      ListHeaderComponent={ditJaar ? <Verdeling t={t} cijfers={ditJaar} /> : undefined}
       ListEmptyComponent={!loading ? <Leeg t={t} text={error || L('Nog geen cijfers', 'No grades yet')} isError={!!error} /> : undefined}
       renderItem={({ item }) => <CijferRij t={t} c={item} />}
     />
+  );
+}
+
+const STAAF_H = 110;
+
+/** Bar chart: how often you got each grade this school year, rounded to whole grades (5,5 → 6). */
+function Verdeling({ t, cijfers }: { t: Theme; cijfers: OverzichtCijfer[] }) {
+  const aantallen = useMemo(() => {
+    const uit = Array<number>(10).fill(0);
+    for (const c of cijfers) {
+      // Averages are calculated by Magister, so they are not grades you got.
+      if (c.berekend || c.vrijstelling) continue;
+      const n = cijferGetal(c.waarde);
+      if (n === null || n < 1 || n > 10) continue;
+      uit[Math.round(n) - 1]++;
+    }
+    return uit;
+  }, [cijfers]);
+  const totaal = aantallen.reduce((s, n) => s + n, 0);
+  if (!totaal) return null;
+  const hoogste = Math.max(...aantallen);
+
+  return (
+    <View style={[styles.card, { backgroundColor: t.card, borderColor: t.line }]}>
+      <Text style={{ color: t.text, fontWeight: '700', fontSize: 16 }}>{L('Hoe vaak je elk cijfer haalde', 'How often you got each grade')}</Text>
+      <Text style={{ color: t.sub, fontSize: 12, marginTop: 2 }}>
+        {L(
+          `Dit schooljaar · ${totaal} ${totaal === 1 ? 'cijfer' : 'cijfers'} · afgerond op hele cijfers`,
+          `This school year · ${totaal} ${totaal === 1 ? 'grade' : 'grades'} · rounded to whole grades`,
+        )}
+      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 4, marginTop: 12 }}>
+        {aantallen.map((n, i) => (
+          <View
+            key={i}
+            accessible
+            accessibilityLabel={L(`Cijfer ${i + 1}: ${n} keer`, `Grade ${i + 1}: ${n} times`)}
+            style={{ flex: 1, alignItems: 'center' }}
+          >
+            <Text style={{ color: t.text, fontSize: 12, fontWeight: '700' }}>{n || ''}</Text>
+            <View
+              style={{
+                alignSelf: 'stretch', marginTop: 2, borderTopLeftRadius: 4, borderTopRightRadius: 4,
+                height: n ? Math.max(4, (n / hoogste) * STAAF_H) : 0, backgroundColor: i + 1 < 6 ? t.bad : t.accent,
+              }}
+            />
+            <View style={{ alignSelf: 'stretch', height: 1, backgroundColor: t.line }} />
+            <Text style={{ color: t.sub, fontSize: 12, marginTop: 4 }}>{i + 1}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
   );
 }
 
